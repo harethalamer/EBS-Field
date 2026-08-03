@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EBS Field Ops — Well Data Platform</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1a14'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23c9822a'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23e0a24e' stroke-width='2' opacity='0.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --bg:#0a1a14;
+    --panel:#0f2620;
+    --panel-2:#122d25;
+    --line:#213a30;
+    --amber:#c9822a;
+    --amber-soft:#e0a24e;
+    --teal:#35a693;
+    --text:#eef3ef;
+    --muted:#8ba396;
+    --muted-2:#5f766a;
+    --red:#e0685e;
+    --green:#4cbf8c;
+    --disp: 'Big Shoulders Display', sans-serif;
+    --body: 'IBM Plex Sans', sans-serif;
+    --mono: 'IBM Plex Mono', monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { background:var(--bg); color:var(--text); font-family:var(--body); }
+
+  /* ---------- NAV ---------- */
+  nav {
+    position:sticky; top:0; z-index:1000; background:rgba(10,26,20,0.92); backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between;
+    padding:14px 28px;
+  }
+  nav .brand { display:flex; align-items:center; gap:10px; }
+  nav .brand .mark { width:10px; height:10px; background:var(--amber); border-radius:50%; box-shadow:0 0 10px var(--amber); }
+  nav .brand span { font-family:var(--disp); font-weight:700; font-size:18px; letter-spacing:0.5px; text-transform:uppercase; }
+  nav .brand small { display:block; font-size:10px; color:var(--muted); font-family:var(--mono); letter-spacing:1px; }
+  nav ul { list-style:none; display:flex; gap:26px; }
+  nav a { color:var(--muted); text-decoration:none; font-size:13px; font-weight:500; letter-spacing:0.3px; transition:color .15s; }
+  nav a:hover { color:var(--amber-soft); }
+  @media (max-width:760px){ nav ul { display:none; } }
+
+  /* ---------- HERO ---------- */
+  .hero { position:relative; overflow:hidden; padding:64px 28px 56px; border-bottom:1px solid var(--line); }
+  .hero .stripes {
+    position:absolute; inset:0; display:flex; opacity:0.55; pointer-events:none;
+  }
+  .hero .stripes span { flex:1; border-left:1px solid rgba(255,255,255,0.03); }
+  .hero .stripes span:nth-child(3n) { background:linear-gradient(180deg, rgba(201,130,42,0.06), transparent 70%); }
+  .hero .stripes span:nth-child(5n) { background:linear-gradient(180deg, rgba(53,166,147,0.07), transparent 60%); }
+  .hero-inner { position:relative; max-width:1180px; margin:0 auto; }
+  .eyebrow {
+    font-family:var(--mono); font-size:11.5px; letter-spacing:2.5px; color:var(--teal); text-transform:uppercase;
+    display:flex; align-items:center; gap:10px; margin-bottom:18px;
+  }
+  .eyebrow::before { content:''; width:26px; height:1px; background:var(--teal); }
+  .hero h1 {
+    font-family:var(--disp); font-weight:800; font-size:clamp(38px,6vw,68px); line-height:0.98; letter-spacing:0.2px;
+    text-transform:uppercase; max-width:820px;
+  }
+  .hero h1 em { font-style:normal; color:var(--amber-soft); }
+  .hero p.lede { max-width:600px; color:var(--muted); font-size:15px; line-height:1.6; margin-top:18px; }
+
+  .hero-stats { display:flex; gap:0; margin-top:44px; flex-wrap:wrap; border-top:1px solid var(--line); }
+  .hstat { flex:1; min-width:140px; padding:18px 22px 0; border-left:1px solid var(--line); }
+  .hstat:first-child { border-left:none; padding-left:0; }
+  .hstat .n { font-family:var(--mono); font-size:30px; font-weight:600; color:var(--text); }
+  .hstat .l { font-size:11px; color:var(--muted-2); text-transform:uppercase; letter-spacing:1px; margin-top:4px; }
+
+  /* ---------- SECTION SHELL ---------- */
+  section.block { padding:52px 28px; max-width:1180px; margin:0 auto; }
+  .sec-head { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
+  .sec-head h2 {
+    font-family:var(--disp); font-size:28px; font-weight:700; text-transform:uppercase; letter-spacing:0.4px;
+  }
+  .sec-head .idx { font-family:var(--mono); color:var(--muted-2); font-size:12px; }
+  .sec-head p { color:var(--muted); font-size:13.5px; max-width:480px; }
+
+  /* ---------- FILTERS ---------- */
+  #filters {
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px;
+    display:flex; gap:14px; flex-wrap:wrap; align-items:end; margin-bottom:20px;
+  }
+  #filters .field { display:flex; flex-direction:column; gap:5px; }
+  #filters label { font-size:10.5px; color:var(--muted-2); text-transform:uppercase; letter-spacing:0.6px; font-family:var(--mono); }
+  #filters select, #filters input {
+    padding:8px 10px; border-radius:7px; border:1px solid var(--line); font-size:13px;
+    background:var(--bg); color:var(--text); min-width:150px; font-family:var(--body);
+  }
+  #filters select:focus, #filters input:focus { outline:1.5px solid var(--teal); }
+  #resetBtn {
+    padding:9px 16px; border-radius:7px; border:1px solid var(--red); background:transparent; color:var(--red);
+    font-size:12px; cursor:pointer; font-family:var(--mono); letter-spacing:0.4px; transition:all .15s;
+  }
+  #resetBtn:hover { background:var(--red); color:#fff; }
+  #countBadge {
+    font-family:var(--mono); font-size:12px; color:var(--teal); background:rgba(53,166,147,0.1);
+    border:1px solid rgba(53,166,147,0.3); padding:8px 14px; border-radius:7px; margin-inline-start:auto;
+  }
+
+  /* ---------- KPI ---------- */
+  #kpiBar { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; }
+  .kpi-card {
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:16px 18px; position:relative; overflow:hidden;
+  }
+  .kpi-card .label { font-size:10px; color:var(--muted-2); margin-bottom:8px; text-transform:uppercase; letter-spacing:1px; font-family:var(--mono); }
+  .kpi-card .value { font-family:var(--mono); font-size:26px; font-weight:600; color:var(--text); line-height:1; }
+  .kpi-card .sub { font-size:11px; color:var(--muted); margin-top:6px; }
+  .kpi-card.warn .value { color:var(--red); }
+  .kpi-card.good .value { color:var(--green); }
+  .kpi-card .bar-track { height:4px; background:var(--line); border-radius:2px; margin-top:10px; overflow:hidden; }
+  .kpi-card .bar-fill { height:100%; border-radius:2px; background:var(--teal); transition:width .3s; }
+
+  /* ---------- CONTRACTOR CHARTS ---------- */
+  .chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:900px){ .chart-grid { grid-template-columns:1fr; } }
+  .chart-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  .chart-card h3 { font-family:var(--disp); font-size:16px; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:2px; }
+  .chart-card .chart-sub { font-size:11.5px; color:var(--muted); margin-bottom:14px; }
+  .chart-card canvas { max-height:460px; }
+
+  /* ---------- ABOUT ---------- */
+  .about-grid { display:grid; grid-template-columns:1.3fr 1fr; gap:32px; }
+  @media (max-width:860px){ .about-grid { grid-template-columns:1fr; } }
+  .about-text p { color:var(--muted); font-size:14px; line-height:1.75; margin-bottom:14px; }
+  .about-text strong { color:var(--text); font-weight:600; }
+  .about-side { display:flex; flex-direction:column; gap:12px; }
+  .fact-card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .fact-card .k { font-family:var(--mono); font-size:9.5px; color:var(--muted-2); text-transform:uppercase; letter-spacing:1px; }
+  .fact-card .v { font-size:14px; color:var(--text); margin-top:4px; line-height:1.4; }
+  .res-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .res-tag { font-family:var(--mono); font-size:11px; padding:4px 10px; border-radius:20px; border:1px solid var(--line); color:var(--muted); }
+  .timeline-mini { border-left:2px solid var(--line); padding-left:16px; margin-top:6px; }
+  .timeline-mini .ev { margin-bottom:12px; position:relative; }
+  .timeline-mini .ev::before { content:''; position:absolute; left:-20.5px; top:4px; width:7px; height:7px; border-radius:50%; background:var(--amber); }
+  .timeline-mini .ev .yr { font-family:var(--mono); font-size:11px; color:var(--amber-soft); }
+  .timeline-mini .ev .tx { font-size:12.5px; color:var(--muted); line-height:1.5; margin-top:2px; }
+
+  /* ---------- TIMELINE ---------- */
+  #timelinePanel {
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px;
+  }
+  .tl-top { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+  #tlPlayBtn {
+    width:38px; height:38px; border-radius:50%; border:1px solid var(--teal); background:transparent;
+    color:var(--teal); cursor:pointer; font-size:14px; flex-shrink:0; transition:all .15s;
+  }
+  #tlPlayBtn:hover { background:var(--teal); color:var(--bg); }
+  .tl-label { font-family:var(--mono); font-size:15px; color:var(--text); }
+  .tl-label .count { color:var(--amber-soft); font-weight:600; }
+  .tl-reset { margin-inline-start:auto; font-family:var(--mono); font-size:11px; color:var(--muted-2); background:none; border:none; cursor:pointer; text-decoration:underline; }
+
+  #tlHistogram { display:flex; align-items:flex-end; gap:1px; height:52px; margin-bottom:8px; }
+  #tlHistogram .bar { flex:1; background:var(--line); border-radius:1px 1px 0 0; min-height:2px; transition:background .15s; }
+  #tlHistogram .bar.active { background:var(--teal); }
+  #tlHistogram .bar.future { background:var(--line); }
+
+  #tlSlider { width:100%; accent-color:var(--teal); cursor:pointer; }
+  .tl-ticks { display:flex; justify-content:space-between; font-family:var(--mono); font-size:9.5px; color:var(--muted-2); margin-top:4px; }
+  #mapShell { border:1px solid var(--line); border-radius:12px; overflow:hidden; height:600px; position:relative; }
+  #map { width:100%; height:100%; }
+  #legend {
+    position:absolute; bottom:10px; right:10px; z-index:800; background:rgba(15,38,32,0.95);
+    padding:8px 10px; border-radius:8px; font-size:10px; box-shadow:0 4px 14px rgba(0,0,0,0.4);
+    max-width:140px; color:var(--text); border:1px solid var(--line); font-family:var(--body);
+  }
+  #legend b { font-family:var(--mono); font-size:8.5px; letter-spacing:0.6px; color:var(--muted); text-transform:uppercase; cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
+  #legend .rows { margin-top:4px; }
+  #legend .row { display:flex; align-items:center; margin-top:3px; line-height:1.1; }
+  #legend .dot { width:7px; height:7px; border-radius:50%; margin-right:6px; flex-shrink:0; }
+  #legend.collapsed .rows { display:none; }
+  #legend .toggle { font-size:11px; color:var(--muted); }
+  @media (max-width:640px){
+    #legend { max-width:120px; padding:6px 8px; bottom:8px; right:8px; }
+    #legend b { font-size:8px; }
+    #legend .row { font-size:9.5px; }
+    #legend .dot { width:6px; height:6px; margin-right:5px; }
+  }
+
+  .leaflet-popup-content-wrapper { border-radius:10px; }
+  .popup-card { font-family:var(--body); min-width:250px; color:#1a1a1a; }
+  .popup-card h3 { font-family:var(--disp); font-size:17px; color:#0f5132; margin-bottom:2px; text-transform:uppercase; }
+  .popup-card .sub { font-size:11px; color:#777; margin-bottom:6px; font-family:var(--mono); }
+  .popup-grid { display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; font-size:12px; }
+  .popup-grid .lbl { color:#888; }
+  .popup-grid .val { font-weight:600; color:#222; font-family:var(--mono); }
+  .badge { display:inline-block; padding:2px 9px; border-radius:12px; font-size:10.5px; font-weight:700; color:#fff; margin-bottom:6px;}
+
+  /* ---------- FOOTER ---------- */
+  footer {
+    border-top:1px solid var(--line); padding:28px; text-align:center; color:var(--muted-2);
+    font-size:11.5px; font-family:var(--mono); letter-spacing:0.3px;
+  }
+  footer .prepared { color:var(--muted); font-size:12px; margin-bottom:8px; }
+  footer .prepared strong { color:var(--text); font-weight:600; }
+  footer a { color:var(--teal); text-decoration:none; }
+
+  @media (max-width:640px){
+    .hero { padding:48px 18px 40px; }
+    section.block { padding:36px 18px; }
+    #mapShell { height:460px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <span class="mark"></span>
+    <div>
+      <span>EBS Field Ops</span>
+      <small>WELL DATA PLATFORM</small>
+    </div>
+  </div>
+  <ul>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#about">About</a></li>
+    <li><a href="#kpi">Performance</a></li>
+    <li><a href="#contractors">Contractors</a></li>
+    <li><a href="#timeline">Timeline</a></li>
+    <li><a href="#map">Well Map</a></li>
+  </ul>
+</nav>
+
+<header class="hero" id="overview">
+  <div class="stripes">
+    <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+  <div class="hero-inner">
+    <div class="eyebrow">Field Development Record · 2019 – 2026</div>
+    <h1>East Baghdad<br/><em>South Field</em></h1>
+    <p class="lede">Consolidated drilling and completion record for the East Baghdad South development —
+      spud-to-release performance, target formations, and depth data across every well drilled to date.</p>
+
+    <div class="hero-stats">
+      <div class="hstat"><div class="n">149</div><div class="l">Wells Tracked</div></div>
+      <div class="hstat"><div class="n">7</div><div class="l">Target Formations</div></div>
+      <div class="hstat"><div class="n">2,473 m</div><div class="l">Avg TVD</div></div>
+      <div class="hstat"><div class="n">6,320 m</div><div class="l">Deepest MD</div></div>
+      <div class="hstat"><div class="n">16</div><div class="l">Drilling Contractors</div></div>
+    </div>
+  </div>
+</header>
+
+<section class="block" id="about">
+  <div class="sec-head">
+    <div>
+      <h2>About the Field</h2>
+      <p>Geological setting, structure, and discovery history.</p>
+    </div>
+    <span class="idx">00 / FIELD OVERVIEW</span>
+  </div>
+
+  <div class="about-grid">
+    <div class="about-text">
+      <p>The Iraq Ministry of Oil selected <strong>EBS Petroleum Company Limited</strong> for the
+      development of the East Baghdad South (EBS) oilfield. The field lies in southern Iraq, in
+      Wasit Governorate, roughly <strong>30 km southeast of Baghdad</strong>, extending northeast
+      toward the Shatt al-Arab. It spans about <strong>21 km in length and 6–13 km in width</strong>,
+      covering an area of approximately <strong>252 km²</strong>.</p>
+
+      <p>EBS is a long-axis, NW–SE trending anticline located about 70 km northwest of the Ahdeb
+      oilfield. The structure is sub-divided into two areas: <strong>South 1 (S1)</strong>, a
+      low-relief narrow anticline bounded by a major fault in the southeastern part of the
+      concession, and <strong>South 2 (S2)</strong>, a heavily faulted zone in the northwestern
+      part. EBS marks the southeastern end of the broader East Baghdad (EB) anticline — the same
+      structure that underlies the city's urban core — and is structurally lower than that
+      central, urban section.</p>
+
+      <p>The field was discovered by the Iraq National Oil Company (INOC) in 1976, with exploration
+      well <strong>EB-1</strong> drilled in 1975–76 to a total depth of 4,842.4 m in the Jurassic
+      Adaiyah formation; it tested oil in the Upper Cretaceous Khasib, Tanuma, and Hartha
+      formations. A second well, <strong>EB-2</strong>, reached 3,939 m in the Ratawi formation in
+      1977 and tested strong flow from the Zubair formation — approximately 12,500 bopd at 40° API.
+      Between 1975 and 1983, sixteen exploration and appraisal wells were drilled across EBS; the
+      most recent, <strong>EB-97</strong>, was drilled in 2015 and recovered oil from the Hartha
+      formation.</p>
+    </div>
+
+    <div class="about-side">
+      <div class="fact-card">
+        <div class="k">Operator</div>
+        <div class="v">EBS Petroleum Company Limited</div>
+      </div>
+      <div class="fact-card">
+        <div class="k">Location</div>
+        <div class="v">Wasit Governorate, Iraq — ~30 km SE of Baghdad</div>
+      </div>
+      <div class="fact-card">
+        <div class="k">Field Dimensions</div>
+        <div class="v">~21 km long · 6–13 km wide · ~252 km²</div>
+      </div>
+      <div class="fact-card">
+        <div class="k">Structure</div>
+        <div class="v">NW–SE trending anticline, sub-divided into S1 &amp; S2 areas</div>
+      </div>
+      <div class="fact-card">
+        <div class="k">Proven Reservoirs</div>
+        <div class="res-tags">
+          <span class="res-tag">Hartha</span>
+          <span class="res-tag">Sa'di</span>
+          <span class="res-tag">Tanuma</span>
+          <span class="res-tag">Khasib</span>
+          <span class="res-tag">Zubair</span>
+        </div>
+      </div>
+      <div class="fact-card">
+        <div class="k">Discovery Timeline</div>
+        <div class="timeline-mini">
+          <div class="ev"><div class="yr">1975–76</div><div class="tx">EB-1 discovery well, TD 4,842.4 m — oil in Khasib, Tanuma, Hartha</div></div>
+          <div class="ev"><div class="yr">1977</div><div class="tx">EB-2 appraisal well tests ~12,500 bopd from Zubair (40° API)</div></div>
+          <div class="ev"><div class="yr">1975–83</div><div class="tx">16 exploration &amp; appraisal wells drilled across EBS</div></div>
+          <div class="ev"><div class="yr">2015</div><div class="tx">EB-97, latest appraisal well, recovers oil from Hartha</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="kpi">
+  <div class="sec-head">
+    <div>
+      <h2>Performance Indicators</h2>
+      <p>Live metrics recalculated from the filtered well set below.</p>
+    </div>
+    <span class="idx">01 / DASHBOARD</span>
+  </div>
+
+  <div id="filters">
+    <div class="field">
+      <label>Target Formation</label>
+      <select id="fFormation"><option value="all">All</option></select>
+    </div>
+    <div class="field">
+      <label>Drilled By</label>
+      <select id="fContractor"><option value="all">All</option></select>
+    </div>
+    <div class="field">
+      <label>Spud Date From</label>
+      <input type="date" id="fDateFrom"/>
+    </div>
+    <div class="field">
+      <label>Spud Date To</label>
+      <input type="date" id="fDateTo"/>
+    </div>
+    <div class="field">
+      <label>Depth Category (TVD)</label>
+      <select id="fDepth">
+        <option value="all">All</option>
+        <option value="shallow">Shallow (&lt; 2200m)</option>
+        <option value="medium">Medium (2200-3200m)</option>
+        <option value="deep">Deep (&gt; 3200m)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Search Well Name</label>
+      <input type="text" id="fSearch" placeholder="EBS-1 ..."/>
+    </div>
+    <button id="resetBtn">Reset Filters</button>
+    <span id="countBadge"></span>
+  </div>
+
+  <div id="kpiBar">
+    <div class="kpi-card">
+      <div class="label">Wells Shown</div>
+      <div class="value" id="kpiCount">—</div>
+      <div class="sub" id="kpiCountSub">of 149 total</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Avg Actual Days</div>
+      <div class="value" id="kpiAvgDays">—</div>
+      <div class="sub" id="kpiAvgDaysSub">vs planned</div>
+    </div>
+    <div class="kpi-card" id="kpiOverrunCard">
+      <div class="label">Avg Schedule Overrun</div>
+      <div class="value" id="kpiOverrun">—</div>
+      <div class="sub">actual vs planned days</div>
+      <div class="bar-track"><div class="bar-fill" id="kpiOverrunBar" style="width:0%"></div></div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Avg NPT</div>
+      <div class="value" id="kpiNpt">—</div>
+      <div class="sub" id="kpiNptSub">hours per well</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Avg Depth (TVD)</div>
+      <div class="value" id="kpiDepth">—</div>
+      <div class="sub">meters, actual</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Deepest Well (MD)</div>
+      <div class="value" id="kpiMaxDepth">—</div>
+      <div class="sub" id="kpiMaxDepthSub">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Top Contractor</div>
+      <div class="value" id="kpiTopContractor" style="font-size:16px;">—</div>
+      <div class="sub" id="kpiTopContractorSub">by well count</div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="contractors">
+  <div class="sec-head">
+    <div>
+      <h2>Contractor Performance</h2>
+      <p>Average drilling duration and non-productive time across all 16 contractors.</p>
+    </div>
+    <span class="idx">02 / BENCHMARKING</span>
+  </div>
+
+  <div class="chart-grid">
+    <div class="chart-card">
+      <h3>Avg Drilling Days</h3>
+      <div class="chart-sub">Actual vs. planned duration, by contractor</div>
+      <canvas id="chartDays"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Avg NPT (Hours)</h3>
+      <div class="chart-sub">Non-productive time per well, by contractor</div>
+      <canvas id="chartNpt"></canvas>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="timeline">
+  <div class="sec-head">
+    <div>
+      <h2>Drilling Timeline</h2>
+      <p>Playback field development month by month, from spud date records.</p>
+    </div>
+    <span class="idx">03 / TIMELINE</span>
+  </div>
+
+  <div id="timelinePanel">
+    <div class="tl-top">
+      <button id="tlPlayBtn">▶</button>
+      <div class="tl-label">As of <span id="tlDateLabel">—</span> — <span class="count" id="tlCount">0</span> wells spudded</div>
+      <button class="tl-reset" id="tlReset">Jump to latest</button>
+    </div>
+    <div id="tlHistogram"></div>
+    <input type="range" id="tlSlider" min="0" max="0" value="0"/>
+    <div class="tl-ticks"><span id="tlTickStart"></span><span id="tlTickEnd"></span></div>
+  </div>
+</section>
+
+<section class="block" id="map">
+  <div class="sec-head">
+    <div>
+      <h2>Interactive Well Map</h2>
+      <p>Click any well marker for its full drilling record.</p>
+    </div>
+    <span class="idx">04 / GEOSPATIAL</span>
+  </div>
+  <div id="mapShell">
+    <div id="mapEl" style="width:100%;height:100%;"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="prepared">Prepared by <strong>Harith Y. Saadoon</strong> — Assistant Chief Engineer</div>
+  EAST BAGHDAD SOUTH FIELD — WELL DATA PLATFORM &nbsp;·&nbsp; SOURCE: FIELD DRILLING RECORDS 2019–2026
+</footer>
+
+<script>
+const WELLS = [{"no": "EBS-1", "name": "EBSK-8-2", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2547.2, "tvd_a": 2510.6, "md_p": 2506.0, "md_a": 2552.0, "plan_days": 89.0, "act_days": 84.5, "spud": "2019-02-04 08:00", "release": "2019-04-29 18:00", "npt_hrs": 495.8, "npt_days": 20.66, "diff": 84.4, "lat": 33.341706, "lon": 44.567489}, {"no": "EBS-2", "name": "EB-B", "contractor": "DQE010", "formation": "Zubair", "tvd_p": 3891.0, "tvd_a": 3900.1, "md_p": 3930.1, "md_a": 3940.0, "plan_days": 75.0, "act_days": 95.0, "spud": "2019-03-25 10:00", "release": "2019-06-27 22:00", "npt_hrs": 378.8, "npt_days": 15.78, "diff": 94.5, "lat": 33.162208, "lon": 44.780267}, {"no": "EBS-3", "name": "EBSK-10-4", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2570.0, "tvd_a": 2554.6, "md_p": 2615.1, "md_a": 2602.0, "plan_days": 30.0, "act_days": 32.0, "spud": "2019-06-02 09:00", "release": "2019-07-03 00:00", "npt_hrs": 21.0, "npt_days": 0.88, "diff": 30.6, "lat": 33.329189, "lon": 44.594142}, {"no": "EBS-4", "name": "EBSZ-2", "contractor": "DQE010", "formation": "Zubair", "tvd_p": 3900.0, "tvd_a": 3881.0, "md_p": 4032.6, "md_a": 3997.7, "plan_days": 68.0, "act_days": 70.0, "spud": "2019-07-10 00:00", "release": "2019-09-17 15:00", "npt_hrs": 13.0, "npt_days": 0.54, "diff": 69.6, "lat": 33.164844, "lon": 44.778243}, {"no": "EBS-5", "name": "EBSZ-4", "contractor": "ZPEC23", "formation": "Zubair", "tvd_p": 3939.0, "tvd_a": 3891.7, "md_p": 4053.8, "md_a": 4046.0, "plan_days": 58.0, "act_days": 109.0, "spud": "2019-07-12 10:00", "release": "2019-11-05 04:00", "npt_hrs": 1215.0, "npt_days": 50.62, "diff": 115.8, "lat": 33.171891, "lon": 44.767913}, {"no": "EBS-6", "name": "EBSK-5-4", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2515.0, "tvd_a": 2515.9, "md_p": 2591.2, "md_a": 2595.0, "plan_days": 32.0, "act_days": 28.6, "spud": "2019-07-14 13:00", "release": "2019-08-12 04:00", "npt_hrs": 1.5, "npt_days": 0.06, "diff": 28.6, "lat": 33.332633, "lon": 44.561817}, {"no": "EBS-7", "name": "EBSZ-1", "contractor": "ZPEC21", "formation": "Zubair", "tvd_p": 3900.0, "tvd_a": 3897.8, "md_p": 4001.3, "md_a": 3999.0, "plan_days": 58.0, "act_days": 132.0, "spud": "2019-07-24 21:00", "release": "2019-12-03 06:00", "npt_hrs": 1646.0, "npt_days": 68.58, "diff": 131.4, "lat": 33.15747, "lon": 44.783985}, {"no": "EBS-8", "name": "EBSZ-3", "contractor": "DQE006", "formation": "Zubair", "tvd_p": 4400.0, "tvd_a": 4434.4, "md_p": 4489.2, "md_a": 4530.0, "plan_days": 89.0, "act_days": 127.0, "spud": "2019-08-21 05:00", "release": "2019-12-26 20:00", "npt_hrs": 66.8, "npt_days": 2.78, "diff": 127.6, "lat": 33.171469, "lon": 44.769216}, {"no": "EBS-9", "name": "EBSK0405", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2523.0, "tvd_a": 2508.5, "md_p": 2691.9, "md_a": 2659.0, "plan_days": 37.0, "act_days": 34.6, "spud": "2019-08-22 10:30", "release": "2019-09-25 00:00", "npt_hrs": 26.5, "npt_days": 1.1, "diff": 33.6, "lat": 33.332394, "lon": 44.561625}, {"no": "EBS-10", "name": "EBSZ-5", "contractor": "DQE010", "formation": "Zubair", "tvd_p": 3890.0, "tvd_a": 3883.5, "md_p": 4079.0, "md_a": 4070.0, "plan_days": null, "act_days": 89.8, "spud": "2019-10-02 14:00", "release": "2019-12-21 23:00", "npt_hrs": 89.8, "npt_days": 3.74, "diff": 80.4, "lat": 33.179028, "lon": 44.757278}, {"no": "EBS-11", "name": "EBSK-8-11", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2532.5, "tvd_a": 2518.6, "md_p": 2607.8, "md_a": 2594.0, "plan_days": 37.0, "act_days": 36.4, "spud": "2019-10-06 15:00", "release": "2019-11-12 00:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 36.4, "lat": 33.325219, "lon": 44.589156}, {"no": "EBS-12", "name": "EBSK-6-11", "contractor": "ZPEC23", "formation": "Khasib", "tvd_p": 2534.0, "tvd_a": 2516.3, "md_p": 2611.9, "md_a": 2592.0, "plan_days": 42.0, "act_days": 33.6, "spud": "2019-11-17 18:00", "release": "2019-12-21 08:00", "npt_hrs": 13.0, "npt_days": 0.54, "diff": 33.6, "lat": 33.319836, "lon": 44.583658}, {"no": "EBS-13", "name": "EBSK-2-7", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2531.0, "tvd_a": 2530.4, "md_p": 2687.1, "md_a": 2673.0, "plan_days": 37.0, "act_days": 33.6, "spud": "2019-11-23 09:00", "release": "2019-12-27 00:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 33.6, "lat": 33.320483, "lon": 44.565414}, {"no": "EBS-14", "name": "EBSK-6-7", "contractor": "ZPEC21", "formation": "Khasib", "tvd_p": 2540.0, "tvd_a": 2493.1, "md_p": 2717.0, "md_a": 2711.0, "plan_days": 39.0, "act_days": 34.0, "spud": "2019-12-19 14:30", "release": "2020-01-21 15:00", "npt_hrs": 13.5, "npt_days": 0.56, "diff": 33.0, "lat": 33.331942, "lon": 44.568741}, {"no": "EBS-15", "name": "EBST-6-4H", "contractor": "DQE006", "formation": "Tanuma", "tvd_p": 2308.1, "tvd_a": 2301.4, "md_p": 3757.6, "md_a": 3758.0, "plan_days": 61.0, "act_days": 57.4, "spud": "2019-12-27 14:00", "release": "2020-02-22 00:00", "npt_hrs": 142.0, "npt_days": 5.92, "diff": 56.4, "lat": 33.319819, "lon": 44.583875}, {"no": "EBS-16", "name": "EBSZ-10", "contractor": "DQE010", "formation": "Zubair", "tvd_p": 3900.0, "tvd_a": 3874.8, "md_p": 3940.6, "md_a": 3916.0, "plan_days": 79.0, "act_days": 84.0, "spud": "2020-01-03 15:00", "release": "2020-03-26 18:00", "npt_hrs": 101.2, "npt_days": 4.22, "diff": 83.1, "lat": 33.176314, "lon": 44.747064}, {"no": "EBS-17", "name": "EBSK-2-11", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2541.0, "tvd_a": 2531.5, "md_p": 2583.9, "md_a": 2575.0, "plan_days": 49.0, "act_days": 40.0, "spud": "2020-01-06 17:00", "release": "2020-02-14 06:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 38.5, "lat": 33.311794, "lon": 44.573419}, {"no": "EBS-18", "name": "EBST-5-4H", "contractor": "DQE006", "formation": "Tanuma", "tvd_p": 2304.8, "tvd_a": 2295.7, "md_p": 3827.4, "md_a": 3836.0, "plan_days": 59.0, "act_days": 49.0, "spud": "2020-01-07 17:00", "release": "2020-02-25 00:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 48.3, "lat": 33.318933, "lon": 44.578756}, {"no": "EBS-19", "name": "EBST3-3H", "contractor": "DQE007", "formation": "Tanuma", "tvd_p": 2314.8, "tvd_a": 2306.7, "md_p": 3531.9, "md_a": 3530.0, "plan_days": 53.0, "act_days": 55.9, "spud": "2020-02-26 15:00", "release": "2020-04-22 12:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 55.9, "lat": 33.32075, "lon": 44.565539}, {"no": "EBS-20", "name": "EBSK-4-9", "contractor": "DQE042", "formation": "Khasib", "tvd_p": 2529.9, "tvd_a": 2521.5, "md_p": 2625.6, "md_a": 2612.0, "plan_days": 36.0, "act_days": 104.0, "spud": "2020-03-03 08:00", "release": "2020-06-14 18:00", "npt_hrs": 1877.2, "npt_days": 78.22, "diff": 103.4, "lat": 33.322353, "lon": 44.572533}, {"no": "EBS-21", "name": "EBST-4-3H", "contractor": "ZPEC23", "formation": "Tanuma", "tvd_p": 2303.0, "tvd_a": 2298.5, "md_p": 3792.9, "md_a": 3792.0, "plan_days": 61.0, "act_days": 53.8, "spud": "2020-03-05 01:00", "release": "2020-04-27 21:00", "npt_hrs": 63.2, "npt_days": 2.64, "diff": 53.8, "lat": 33.315614, "lon": 44.576786}, {"no": "EBS-22", "name": "EBSK-2-3", "contractor": "DQE006", "formation": "Khasib", "tvd_p": 2526.0, "tvd_a": 2526.5, "md_p": 2647.0, "md_a": 2644.0, "plan_days": 33.0, "act_days": 29.0, "spud": "2020-03-06 14:00", "release": "2020-04-03 11:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 27.9, "lat": 33.331522, "lon": 44.5529}, {"no": "EBS-23", "name": "EBSK-5-5H", "contractor": "DQE007", "formation": "Khasib", "tvd_p": 2438.0, "tvd_a": 2432.7, "md_p": 3806.3, "md_a": 3817.0, "plan_days": 51.0, "act_days": 68.2, "spud": "2020-02-26 23:00", "release": "2020-05-06 04:00", "npt_hrs": 133.0, "npt_days": 5.54, "diff": 69.2, "lat": 33.308164, "lon": 44.593078}, {"no": "EBS-24", "name": "EBST-7-5H", "contractor": "DQE042", "formation": "Tanuma", "tvd_p": 2308.0, "tvd_a": 2303.7, "md_p": 3709.6, "md_a": 3720.0, "plan_days": 53.0, "act_days": 58.0, "spud": "2020-03-02 17:00", "release": "2020-04-29 17:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 58.0, "lat": 33.314333, "lon": 44.598469}, {"no": "EBS-25", "name": "EBSH-2", "contractor": "DQE006", "formation": "Hartha", "tvd_p": 2070.0, "tvd_a": 2065.3, "md_p": 2402.8, "md_a": 2399.0, "plan_days": 38.0, "act_days": 38.0, "spud": "2021-03-05 18:00", "release": "2021-04-11 12:00", "npt_hrs": 17.0, "npt_days": 0.71, "diff": 36.8, "lat": 33.105539, "lon": 44.8334}, {"no": "EBS-26", "name": "EBSH-1", "contractor": "ZPEC23", "formation": "Hartha", "tvd_p": 2626.0, "tvd_a": 2649.3, "md_p": 2721.5, "md_a": 2745.0, "plan_days": 35.0, "act_days": 44.0, "spud": "2021-03-06 16:00", "release": "2021-04-19 16:00", "npt_hrs": 341.2, "npt_days": 14.22, "diff": 44.0, "lat": 33.094003, "lon": 44.854431}, {"no": "EBS-27", "name": "EBSK-2-2H", "contractor": "DQE006", "formation": "Khasib", "tvd_p": 2413.0, "tvd_a": 2421.9, "md_p": 3913.0, "md_a": 3913.0, "plan_days": 61.0, "act_days": 67.0, "spud": "2021-04-22 00:00", "release": "2021-06-27 07:00", "npt_hrs": 77.8, "npt_days": 3.24, "diff": 66.3, "lat": 33.322206, "lon": 44.553867}, {"no": "EBS-28", "name": "EBSH-3", "contractor": "ZPEC23", "formation": "Hartha", "tvd_p": 3940.0, "tvd_a": 3939.2, "md_p": 3978.8, "md_a": 3978.0, "plan_days": 60.0, "act_days": 76.0, "spud": "2021-04-30 00:00", "release": "2021-07-15 00:00", "npt_hrs": 137.5, "npt_days": 5.73, "diff": 76.0, "lat": 33.116372, "lon": 44.836375}, {"no": "EBS-29", "name": "EBSZ-11", "contractor": "DQE042", "formation": "Zubair", "tvd_p": 3900.0, "tvd_a": 3899.4, "md_p": 3992.7, "md_a": 3991.0, "plan_days": 70.0, "act_days": 71.0, "spud": "2021-05-30 08:00", "release": "2021-07-21 08:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 52.0, "lat": 33.152267, "lon": 44.786867}, {"no": "EBS-30", "name": "EBST-2-2H", "contractor": "DQE006", "formation": "Tanuma", "tvd_p": 2293.0, "tvd_a": 2289.8, "md_p": 3778.2, "md_a": 3775.0, "plan_days": 60.0, "act_days": 48.5, "spud": "2021-07-04 19:00", "release": "2021-08-22 07:00", "npt_hrs": 5.8, "npt_days": 0.24, "diff": 48.5, "lat": 33.32415, "lon": 44.556589}, {"no": "EBS-31", "name": "EBSH-6H", "contractor": "DQE042", "formation": "Hartha", "tvd_p": 2046.0, "tvd_a": 2040.3, "md_p": 3106.8, "md_a": 3105.0, "plan_days": 52.0, "act_days": 46.2, "spud": "2021-08-01 14:00", "release": "2021-09-16 20:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 46.2, "lat": 33.104903, "lon": 44.832817}, {"no": "EBS-32", "name": "EBST-5-5H", "contractor": "DQE007", "formation": "Tanuma", "tvd_p": 2315.0, "tvd_a": 2315.5, "md_p": 3726.3, "md_a": 3726.0, "plan_days": 60.0, "act_days": 44.8, "spud": "2021-09-10 04:00", "release": "2021-10-25 00:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 44.8, "lat": 33.30812, "lon": 44.592761}, {"no": "EBS-33", "name": "EBSH-13", "contractor": "DQE006", "formation": "Hartha", "tvd_p": 2280.0, "tvd_a": 2080.0, "md_p": 2514.4, "md_a": 2514.0, "plan_days": 30.0, "act_days": 25.0, "spud": "2021-10-20 23:00", "release": "2021-11-15 00:00", "npt_hrs": 47.5, "npt_days": 1.98, "diff": 25.0, "lat": 33.116097, "lon": 44.836458}, {"no": "EBS-34", "name": "EBST-3-4H", "contractor": "DQE007", "formation": "Tanuma", "tvd_p": 2285.0, "tvd_a": 2287.9, "md_p": 3744.5, "md_a": 3750.0, "plan_days": 54.0, "act_days": 55.6, "spud": "2021-11-02 04:00", "release": "2021-12-27 19:00", "npt_hrs": 142.8, "npt_days": 5.95, "diff": 55.6, "lat": 33.312536, "lon": 44.565508}, {"no": "EBS-35", "name": "EBST-4-1H", "contractor": "DQE006", "formation": "Tanuma", "tvd_p": 2275.0, "tvd_a": 2282.5, "md_p": 3737.0, "md_a": 3731.0, "plan_days": 54.0, "act_days": 51.2, "spud": "2021-11-22 22:00", "release": "2022-01-13 02:45", "npt_hrs": 81.2, "npt_days": 3.39, "diff": 51.2, "lat": 33.33154, "lon": 44.553304}, {"no": "EBS-36", "name": "EBST-8-1H", "contractor": "DQE007", "formation": "Tanuma", "tvd_p": 2257.0, "tvd_a": 2247.7, "md_p": 3738.4, "md_a": 3739.0, "plan_days": 54.0, "act_days": 48.7, "spud": "2022-01-05 08:00", "release": "2022-02-23 00:00", "npt_hrs": 118.8, "npt_days": 4.95, "diff": 48.7, "lat": 33.340842, "lon": 44.574264}, {"no": "EBS-37", "name": "EBSK-3-3H", "contractor": "DQE006", "formation": "Khasib", "tvd_p": 2423.0, "tvd_a": 2427.1, "md_p": 3931.7, "md_a": 3935.0, "plan_days": 59.0, "act_days": 55.4, "spud": "2022-01-23 23:00", "release": "2022-03-20 08:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 55.4, "lat": 33.310931, "lon": 44.570114}, {"no": "EBS-38", "name": "EBSH-4H", "contractor": "DQE007", "formation": "Hartha", "tvd_p": 2045.0, "tvd_a": 2044.1, "md_p": 3384.3, "md_a": 3384.0, "plan_days": 54.0, "act_days": 56.1, "spud": "2022-03-11 04:00", "release": "2022-05-06 07:00", "npt_hrs": 134.5, "npt_days": 5.6, "diff": 56.1, "lat": 33.108253, "lon": 44.840694}, {"no": "EBS-39", "name": "EBSH-7H", "contractor": "DQE006", "formation": "Hartha", "tvd_p": 2035.0, "tvd_a": 2029.0, "md_p": 3613.7, "md_a": 3610.0, "plan_days": 57.0, "act_days": 50.0, "spud": "2022-04-01 01:00", "release": "2022-05-21 00:00", "npt_hrs": 6.0, "npt_days": 0.25, "diff": 50.0, "lat": 33.116403, "lon": 44.835689}, {"no": "EBS-40", "name": "EBSH-18H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2099.9, "tvd_a": 2100.7, "md_p": 3503.6, "md_a": 3509.0, "plan_days": 45.0, "act_days": 68.9, "spud": "2022-12-28 11:00", "release": "2023-03-07 03:00", "npt_hrs": 6.4, "npt_days": 0.27, "diff": 68.7, "lat": 33.325106, "lon": 44.564433}, {"no": "EBS-41", "name": "EBSH-8H", "contractor": "LR-7017", "formation": "Hartha", "tvd_p": 2049.0, "tvd_a": 2051.7, "md_p": 3524.7, "md_a": 3290.0, "plan_days": 45.0, "act_days": 50.5, "spud": "2023-02-23 11:15", "release": "2023-04-20 00:00", "npt_hrs": 105.8, "npt_days": 4.41, "diff": 55.5, "lat": 33.105253, "lon": 44.832825}, {"no": "EBS-42", "name": "EBSH-10H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 2052.0, "tvd_a": 2050.9, "md_p": 3526.3, "md_a": 3523.0, "plan_days": 45.0, "act_days": 52.3, "spud": "2023-03-08 12:00", "release": "2023-05-04 09:00", "npt_hrs": 7.2, "npt_days": 0.3, "diff": 56.9, "lat": 33.097622, "lon": 44.829292}, {"no": "EBS-43", "name": "EBSH-12H", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2030.5, "tvd_a": 2116.3, "md_p": 3541.0, "md_a": 3807.0, "plan_days": 50.0, "act_days": 55.2, "spud": "2023-03-23 10:00", "release": "2023-05-17 03:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 54.7, "lat": 33.0943, "lon": 44.816189}, {"no": "EBS-44", "name": "EBSH-11H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2060.0, "tvd_a": 2060.3, "md_p": 3605.9, "md_a": 3708.0, "plan_days": 50.0, "act_days": 50.4, "spud": "2023-04-01 14:00", "release": "2023-05-21 00:00", "npt_hrs": 10.0, "npt_days": 0.42, "diff": 49.4, "lat": 33.119178, "lon": 44.809889}, {"no": "EBS-45", "name": "EBSH-9H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2071.2, "tvd_a": 2066.7, "md_p": 3605.0, "md_a": 3607.0, "plan_days": 75.0, "act_days": 93.8, "spud": "2023-04-02 16:00", "release": "2023-07-05 12:00", "npt_hrs": 235.2, "npt_days": 9.8, "diff": 93.8, "lat": 33.126811, "lon": 44.812103}, {"no": "EBS-46", "name": "EBSH-15H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2104.0, "tvd_a": 2107.0, "md_p": 3584.4, "md_a": 3583.0, "plan_days": 49.5, "act_days": 43.8, "spud": "2023-04-08 11:00", "release": "2023-05-22 02:15", "npt_hrs": 15.5, "npt_days": 0.65, "diff": 43.6, "lat": 33.259361, "lon": 44.642544}, {"no": "EBS-47", "name": "EB-C", "contractor": "LR-7017", "formation": "Khasib", "tvd_p": 2700.0, "tvd_a": 2712.5, "md_p": 2865.0, "md_a": 2895.0, "plan_days": 65.0, "act_days": 53.2, "spud": "2023-05-10 17:00", "release": "2023-07-02 22:00", "npt_hrs": 122.8, "npt_days": 5.11, "diff": 53.2, "lat": 33.26108, "lon": 44.686172}, {"no": "EBS-48", "name": "EBSH-16H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 1978.0, "tvd_a": 1984.5, "md_p": 3448.4, "md_a": 3448.0, "plan_days": 50.0, "act_days": 48.6, "spud": "2023-05-17 17:00", "release": "2023-07-05 17:00", "npt_hrs": 3.8, "npt_days": 0.16, "diff": 49.0, "lat": 33.173436, "lon": 44.759472}, {"no": "EBS-49", "name": "EBSK-9-4H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2473.2, "tvd_a": 2467.7, "md_p": 3955.0, "md_a": 3956.0, "plan_days": 54.0, "act_days": 53.9, "spud": "2023-05-31 01:00", "release": "2023-07-24 10:00", "npt_hrs": 19.0, "npt_days": 0.79, "diff": 54.4, "lat": 33.324292, "lon": 44.607278}, {"no": "EBS-50", "name": "EBST-9-2H", "contractor": "LR-7005", "formation": "Tanuma", "tvd_p": 2290.0, "tvd_a": 2280.8, "md_p": 3754.9, "md_a": 3811.0, "plan_days": 51.5, "act_days": 46.2, "spud": "2023-06-05 13:00", "release": "2023-07-13 18:00", "npt_hrs": 42.5, "npt_days": 1.77, "diff": 38.2, "lat": 33.346433, "lon": 44.567506}, {"no": "EBS-51", "name": "EBSK-4-4H", "contractor": "LR-7001", "formation": "Khasib", "tvd_p": 2433.0, "tvd_a": 2432.8, "md_p": 3898.0, "md_a": 3927.0, "plan_days": 53.5, "act_days": 48.4, "spud": "2023-06-07 00:00", "release": "2023-07-25 21:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 48.9, "lat": 33.294286, "lon": 44.603167}, {"no": "EBS-52", "name": "EBSK-6-4H", "contractor": "LR-7017", "formation": "Khasib", "tvd_p": 2412.0, "tvd_a": 2404.1, "md_p": 3934.8, "md_a": 3934.0, "plan_days": 53.5, "act_days": 49.9, "spud": "2023-07-20 22:00", "release": "2023-09-08 10:00", "npt_hrs": 66.0, "npt_days": 2.75, "diff": 49.5, "lat": 33.322603, "lon": 44.585678}, {"no": "EBS-53", "name": "EBSK-11-3H", "contractor": "LR-7009", "formation": "Khasib", "tvd_p": 2590.3, "tvd_a": 2588.8, "md_p": 2636.0, "md_a": 2635.0, "plan_days": 68.0, "act_days": 57.4, "spud": "2023-07-06 08:00", "release": "2023-09-16 23:00", "npt_hrs": 31.5, "npt_days": 1.31, "diff": 72.6, "lat": 33.349811, "lon": 44.589597}, {"no": "EBS-54", "name": "EBSH-17H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2176.0, "tvd_a": 2174.0, "md_p": 3636.5, "md_a": 3636.0, "plan_days": 52.0, "act_days": 61.7, "spud": "2023-08-02 20:00", "release": "2023-10-03 12:00", "npt_hrs": 113.0, "npt_days": 4.71, "diff": 61.7, "lat": 33.184156, "lon": 44.753214}, {"no": "EBS-55", "name": "EBST-9-3H", "contractor": "LR-7005", "formation": "Tanuma", "tvd_p": 2300.0, "tvd_a": 2299.5, "md_p": 3748.4, "md_a": 3748.0, "plan_days": 52.0, "act_days": 45.2, "spud": "2023-08-06 13:00", "release": "2023-09-20 18:00", "npt_hrs": 46.0, "npt_days": 1.92, "diff": 45.2, "lat": 33.340672, "lon": 44.582978}, {"no": "EBS-56", "name": "EBSK-8-5H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2433.0, "tvd_a": 2429.0, "md_p": 3926.5, "md_a": 3924.0, "plan_days": 54.0, "act_days": 46.0, "spud": "2023-08-07 15:00", "release": "2023-09-22 15:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 46.0, "lat": 33.329167, "lon": 44.594481}, {"no": "EBS-57", "name": "EBSH-1-4-4H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2016.5, "tvd_a": 2016.2, "md_p": 3486.0, "md_a": 3478.0, "plan_days": 50.0, "act_days": 41.2, "spud": "2023-08-09 14:00", "release": "2023-09-19 18:00", "npt_hrs": 4.0, "npt_days": 0.17, "diff": 41.2, "lat": 33.156653, "lon": 44.756794}, {"no": "EBS-58", "name": "EBSK-8-3H", "contractor": "LR-7021", "formation": "Khasib", "tvd_p": 2400.0, "tvd_a": 2406.6, "md_p": 3893.9, "md_a": 3933.0, "plan_days": 54.0, "act_days": 48.9, "spud": "2023-09-20 15:30", "release": "2023-11-08 13:00", "npt_hrs": 15.2, "npt_days": 0.64, "diff": 48.9, "lat": 33.346642, "lon": 44.567808}, {"no": "EBS-59", "name": "EBSZ-13", "contractor": "LR-7009", "formation": "Zubair", "tvd_p": 3889.4, "tvd_a": 3893.2, "md_p": 3928.0, "md_a": 3932.0, "plan_days": 68.0, "act_days": 72.9, "spud": "2023-09-29 21:00", "release": "2023-12-11 18:00", "npt_hrs": 216.2, "npt_days": 9.01, "diff": 72.9, "lat": 33.160283, "lon": 44.766897}, {"no": "EBS-60", "name": "EBSH1-6-7H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2003.0, "tvd_a": 2003.9, "md_p": 3590.7, "md_a": 3605.0, "plan_days": 48.0, "act_days": 41.7, "spud": "2023-10-03 16:00", "release": "2023-11-14 08:00", "npt_hrs": 11.0, "npt_days": 0.46, "diff": 41.7, "lat": 33.125964, "lon": 44.812536}, {"no": "EBS-61", "name": "EBSZ-12", "contractor": "LR-7005", "formation": "Zubair", "tvd_p": 3940.6, "tvd_a": 3907.2, "md_p": 4024.0, "md_a": 3984.0, "plan_days": 70.0, "act_days": 74.0, "spud": "2023-10-05 13:00", "release": "2023-12-18 13:00", "npt_hrs": 453.5, "npt_days": 18.9, "diff": 74.0, "lat": 33.13695, "lon": 44.812806}, {"no": "EBS-62", "name": "EBST-26-2H", "contractor": "LR-7006", "formation": "Tanuma", "tvd_p": 2346.0, "tvd_a": 2346.9, "md_p": 5626.6, "md_a": 5449.0, "plan_days": 71.0, "act_days": 63.7, "spud": "2023-09-22 15:00", "release": "2023-12-18 09:45", "npt_hrs": 4.2, "npt_days": 0.18, "diff": 86.8, "lat": 33.2781, "lon": 44.611233}, {"no": "EBS-63", "name": "EBSH1-5-3H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 1973.0, "tvd_a": 1968.1, "md_p": 3566.1, "md_a": 3567.0, "plan_days": 52.0, "act_days": 54.5, "spud": "2023-10-17 23:00", "release": "2023-12-11 18:00", "npt_hrs": 155.5, "npt_days": 6.48, "diff": 54.8, "lat": 33.176047, "lon": 44.746903}, {"no": "EBS-64", "name": "EBST-4-4H", "contractor": "LR-7021", "formation": "Tanuma", "tvd_p": 2295.0, "tvd_a": 2300.8, "md_p": 3779.7, "md_a": 3779.0, "plan_days": 49.0, "act_days": 71.8, "spud": "2023-11-06 16:30", "release": "2024-01-17 12:00", "npt_hrs": 340.5, "npt_days": 14.19, "diff": 71.8, "lat": 33.293517, "lon": 44.603275}, {"no": "EBS-65", "name": "EBST-7-2H", "contractor": "LR-7017", "formation": "Tanuma", "tvd_p": 2282.0, "tvd_a": 2269.6, "md_p": 3742.0, "md_a": 3749.0, "plan_days": 52.0, "act_days": 43.0, "spud": "2023-11-24 16:00", "release": "2024-01-06 16:00", "npt_hrs": 17.2, "npt_days": 0.72, "diff": 43.0, "lat": 33.338408, "lon": 44.563964}, {"no": "EBS-66", "name": "EBSK-4-2H", "contractor": "LR-7001", "formation": "Khasib", "tvd_p": 2416.0, "tvd_a": 2417.0, "md_p": 3940.0, "md_a": 3927.0, "plan_days": 54.0, "act_days": 54.2, "spud": "2023-11-30 14:00", "release": "2024-01-23 18:00", "npt_hrs": 197.5, "npt_days": 8.23, "diff": 54.2, "lat": 33.321058, "lon": 44.572186}, {"no": "EBS-67", "name": "EBSH1-4-5H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 1993.0, "tvd_a": 1996.2, "md_p": 3558.7, "md_a": 3561.0, "plan_days": 50.0, "act_days": 45.2, "spud": "2023-12-24 19:00", "release": "2024-02-08 00:00", "npt_hrs": 6.0, "npt_days": 0.25, "diff": 45.2, "lat": 33.156381, "lon": 44.756903}, {"no": "EBS-68", "name": "EBSH1-5-4H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 1973.0, "tvd_a": 1987.3, "md_p": 3546.0, "md_a": 3548.0, "plan_days": 50.0, "act_days": 52.4, "spud": "2023-12-27 14:00", "release": "2024-02-18 00:00", "npt_hrs": 56.0, "npt_days": 2.33, "diff": 52.4, "lat": 33.164228, "lon": 44.759478}, {"no": "EBS-69", "name": "EBSH3-3-3H", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2057.0, "tvd_a": 2061.9, "md_p": 3617.4, "md_a": 3625.0, "plan_days": 50.0, "act_days": 41.0, "spud": "2023-12-29 18:00", "release": "2024-02-08 18:00", "npt_hrs": 12.0, "npt_days": 0.5, "diff": 41.0, "lat": 33.316264, "lon": 44.573075}, {"no": "EBS-70", "name": "EBSH1-4-7H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2316.3, "tvd_a": 2300.0, "md_p": 2356.0, "md_a": 2340.0, "plan_days": 64.0, "act_days": 56.8, "spud": "2023-12-31 18:00", "release": "2024-02-26 13:00", "npt_hrs": 121.5, "npt_days": 5.06, "diff": 56.8, "lat": 33.116539, "lon": 44.798289}, {"no": "EBS-71", "name": "EBSK-8-4H", "contractor": "LR-7017", "formation": "Khasib", "tvd_p": 2412.0, "tvd_a": 2415.7, "md_p": 3596.4, "md_a": 3593.0, "plan_days": 54.0, "act_days": 49.4, "spud": "2024-01-16 10:00", "release": "2024-03-06 00:00", "npt_hrs": 9.0, "npt_days": 0.38, "diff": 49.6, "lat": 33.340378, "lon": 44.582789}, {"no": "EBS-72", "name": "EBST-5-3H", "contractor": "LR-7001", "formation": "Tanuma", "tvd_p": 2291.0, "tvd_a": 2289.4, "md_p": 3339.8, "md_a": 3338.0, "plan_days": 52.0, "act_days": 43.0, "spud": "2024-02-04 18:00", "release": "2024-03-18 18:00", "npt_hrs": 22.0, "npt_days": 0.92, "diff": 43.0, "lat": 33.322261, "lon": 44.572855}, {"no": "EBS-73", "name": "EBSH1-5-7H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 2009.0, "tvd_a": 2001.5, "md_p": 3487.0, "md_a": 3481.0, "plan_days": 50.0, "act_days": 43.3, "spud": "2024-02-21 20:00", "release": "2024-04-05 03:00", "npt_hrs": 48.5, "npt_days": 2.02, "diff": 43.3, "lat": 33.118228, "lon": 44.809525}, {"no": "EBS-74", "name": "EBSK-4-3H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2424.0, "tvd_a": 2431.8, "md_p": 3951.5, "md_a": 3944.0, "plan_days": 54.0, "act_days": 49.6, "spud": "2024-02-22 20:00", "release": "2024-04-12 10:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 49.6, "lat": 33.316747, "lon": 44.573533}, {"no": "EBS-75", "name": "EBST-8-3H", "contractor": "LR-7021", "formation": "Tanuma", "tvd_p": 2286.0, "tvd_a": 2280.8, "md_p": 3453.9, "md_a": 3493.0, "plan_days": 52.0, "act_days": 50.2, "spud": "2024-03-03 12:00", "release": "2024-04-22 16:00", "npt_hrs": 98.0, "npt_days": 4.08, "diff": 50.2, "lat": 33.325436, "lon": 44.589347}, {"no": "EBS-76", "name": "EBSH1-6-5H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 1987.0, "tvd_a": 1987.3, "md_p": 3459.0, "md_a": 3451.0, "plan_days": 50.0, "act_days": 50.5, "spud": "2024-03-03 18:00", "release": "2024-04-23 06:00", "npt_hrs": 6.5, "npt_days": 0.27, "diff": 50.5, "lat": 33.152206, "lon": 44.786358}, {"no": "EBS-77", "name": "EBSH1-5-6H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2002.0, "tvd_a": 2004.9, "md_p": 3551.0, "md_a": 3552.0, "plan_days": 50.0, "act_days": 47.7, "spud": "2024-03-11 13:00", "release": "2024-04-22 06:00", "npt_hrs": 14.5, "npt_days": 0.6, "diff": 41.7, "lat": 33.141586, "lon": 44.784561}, {"no": "EBS-78", "name": "EBST-7-4H", "contractor": "LR-7017", "formation": "Tanuma", "tvd_p": 2291.0, "tvd_a": 2288.9, "md_p": 3788.3, "md_a": 3794.0, "plan_days": 52.0, "act_days": 47.9, "spud": "2024-03-15 12:00", "release": "2024-05-02 10:00", "npt_hrs": 94.2, "npt_days": 3.93, "diff": 47.9, "lat": 33.32288, "lon": 44.585192}, {"no": "EBS-79", "name": "EBST-8-5H", "contractor": "LR-7001", "formation": "Tanuma", "tvd_p": 2303.0, "tvd_a": 2300.6, "md_p": 3862.9, "md_a": 3863.0, "plan_days": 52.0, "act_days": 40.7, "spud": "2024-03-31 14:00", "release": "2024-05-11 06:00", "npt_hrs": null, "npt_days": 0.0, "diff": 40.7, "lat": 33.320097, "lon": 44.598489}, {"no": "EBS-80", "name": "EBSH1-4-6H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 2004.0, "tvd_a": 2006.0, "md_p": 3700.5, "md_a": 3709.0, "plan_days": 52.0, "act_days": 45.8, "spud": "2024-04-17 17:00", "release": "2024-06-02 11:00", "npt_hrs": 12.8, "npt_days": 0.53, "diff": 45.8, "lat": 33.145364, "lon": 44.76875}, {"no": "EBS-81", "name": "EBSK-6-5H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2434.0, "tvd_a": 2425.2, "md_p": 3926.8, "md_a": 3925.0, "plan_days": 54.0, "act_days": 52.8, "spud": "2024-04-21 17:00", "release": "2024-06-13 12:00", "npt_hrs": 60.0, "npt_days": 2.5, "diff": 52.8, "lat": 33.313011, "lon": 44.598972}, {"no": "EBS-82", "name": "EBSH1-7-7H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2010.0, "tvd_a": 1998.6, "md_p": 3601.5, "md_a": 3600.0, "plan_days": 50.0, "act_days": 39.0, "spud": "2024-05-01 12:00", "release": "2024-06-09 14:00", "npt_hrs": 1.0, "npt_days": 0.04, "diff": 39.1, "lat": 33.13715, "lon": 44.812983}, {"no": "EBS-83", "name": "EBSH1-3-5H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2010.0, "tvd_a": 2003.0, "md_p": 3681.0, "md_a": 3677.0, "plan_days": 52.0, "act_days": 60.8, "spud": "2024-05-10 04:00", "release": "2024-07-10 00:00", "npt_hrs": 53.8, "npt_days": 2.24, "diff": 60.8, "lat": 33.138628, "lon": 44.764339}, {"no": "EBS-84", "name": "EBSH1-7-5H", "contractor": "LR-7017", "formation": "Hartha", "tvd_p": 2004.0, "tvd_a": 2001.1, "md_p": 3667.2, "md_a": 3668.0, "plan_days": 52.0, "act_days": 44.9, "spud": "2024-05-03 20:00", "release": "2024-06-17 17:00", "npt_hrs": 58.5, "npt_days": 2.44, "diff": 44.9, "lat": 33.158875, "lon": 44.789327}, {"no": "EBS-85", "name": "EBSH1-7-6H", "contractor": "LR-7021", "formation": "Hartha", "tvd_p": 2004.0, "tvd_a": 2000.7, "md_p": 3558.8, "md_a": 3559.0, "plan_days": 50.0, "act_days": 47.5, "spud": "2024-05-19 12:00", "release": "2024-07-05 00:00", "npt_hrs": 41.5, "npt_days": 1.73, "diff": 46.5, "lat": 33.161417, "lon": 44.785658}, {"no": "EBS-86", "name": "EBSH1-3-4H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2005.0, "tvd_a": 2022.0, "md_p": 3624.0, "md_a": 3616.0, "plan_days": 50.0, "act_days": 43.4, "spud": "2024-05-20 18:00", "release": "2024-07-03 04:00", "npt_hrs": 3.5, "npt_days": 0.15, "diff": 43.4, "lat": 33.151158, "lon": 44.752133}, {"no": "EBS-87", "name": "EBSH1-6-6H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 2037.6, "tvd_a": 2034.1, "md_p": 3559.0, "md_a": 3559.0, "plan_days": 51.0, "act_days": 45.8, "spud": "2024-06-14 12:00", "release": "2024-07-30 06:00", "npt_hrs": 75.0, "npt_days": 3.12, "diff": 45.8, "lat": 33.15228, "lon": 44.785503}, {"no": "EBS-88", "name": "EBSH1-5-5H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 1999.0, "tvd_a": 2001.0, "md_p": 3660.6, "md_a": 3665.0, "plan_days": 50.0, "act_days": 43.0, "spud": "2024-06-24 14:00", "release": "2024-08-06 14:00", "npt_hrs": 2.0, "npt_days": 0.08, "diff": 43.0, "lat": 33.154536, "lon": 44.771233}, {"no": "EBS-89", "name": "EBSH3-2-2H", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2053.0, "tvd_a": 2051.6, "md_p": 3542.8, "md_a": 3560.0, "plan_days": 82.0, "act_days": 70.3, "spud": "2024-06-28 22:00", "release": "2024-09-07 06:00", "npt_hrs": 15.8, "npt_days": 0.66, "diff": 70.3, "lat": 33.319847, "lon": 44.554444}, {"no": "EBS-90", "name": "EBSH3-22-2H", "contractor": "LR-7017", "formation": "Hartha", "tvd_p": 2166.0, "tvd_a": 2204.8, "md_p": 3743.4, "md_a": 3747.0, "plan_days": 53.0, "act_days": 43.5, "spud": "2024-07-06 16:00", "release": "2024-08-19 05:00", "npt_hrs": 5.2, "npt_days": 0.22, "diff": 43.5, "lat": 33.176139, "lon": 44.747225}, {"no": "EBS-91", "name": "EBSH1-7-8H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2022.0, "tvd_a": 2012.2, "md_p": 3524.6, "md_a": 3523.0, "plan_days": 50.0, "act_days": 55.7, "spud": "2024-07-15 09:00", "release": "2024-09-09 06:00", "npt_hrs": 257.2, "npt_days": 10.72, "diff": 55.9, "lat": 33.126864, "lon": 44.824922}, {"no": "EBS-92", "name": "EBSH3-22-3H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2164.0, "tvd_a": 2164.1, "md_p": 3741.3, "md_a": 3749.0, "plan_days": 53.0, "act_days": 64.0, "spud": "2024-07-29 09:00", "release": "2024-10-01 09:00", "npt_hrs": 157.0, "npt_days": 6.54, "diff": 64.0, "lat": 33.164497, "lon": 44.759372}, {"no": "EBS-93", "name": "EBSH3-24-3H", "contractor": "LR-7021", "formation": "Hartha", "tvd_p": 2174.0, "tvd_a": 2172.3, "md_p": 3719.1, "md_a": 3719.0, "plan_days": 50.0, "act_days": 52.2, "spud": "2024-08-06 15:00", "release": "2024-09-27 19:00", "npt_hrs": 74.5, "npt_days": 3.1, "diff": 52.2, "lat": 33.161825, "lon": 44.780464}, {"no": "EBS-94", "name": "EB-D", "contractor": "LR-7009", "formation": "Ratawi", "tvd_p": 3886.6, "tvd_a": 3883.2, "md_p": 4200.0, "md_a": 4194.0, "plan_days": 83.0, "act_days": 99.5, "spud": "2024-08-14 20:00", "release": "2024-11-22 08:00", "npt_hrs": 441.2, "npt_days": 18.39, "diff": 99.5, "lat": 33.201994, "lon": 44.700231}, {"no": "EBS-95", "name": "EBSH1-4-8H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2023.0, "tvd_a": 2020.8, "md_p": 3662.8, "md_a": 3654.0, "plan_days": 50.0, "act_days": 46.0, "spud": "2024-08-19 14:00", "release": "2024-10-04 14:00", "npt_hrs": 119.2, "npt_days": 4.97, "diff": 46.0, "lat": 33.108439, "lon": 44.811528}, {"no": "EBS-96", "name": "EBSH3-23-3H", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2172.0, "tvd_a": 2168.9, "md_p": 4001.1, "md_a": 4001.0, "plan_days": 53.0, "act_days": 47.1, "spud": "2024-09-19 15:00", "release": "2024-11-05 18:00", "npt_hrs": 1.2, "npt_days": 0.05, "diff": 47.1, "lat": 33.172797, "lon": 44.759617}, {"no": "EBS-97", "name": "EBSH1-2-9H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2313.0, "tvd_a": 2314.7, "md_p": 2352.0, "md_a": 2354.0, "plan_days": 64.0, "act_days": 63.1, "spud": "2024-10-12 14:00", "release": "2024-12-14 16:00", "npt_hrs": 210.5, "npt_days": 8.77, "diff": 63.1, "lat": 33.10828, "lon": 44.785017}, {"no": "EBS-98", "name": "EBSH1-3-6H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2009.0, "tvd_a": 2015.5, "md_p": 3545.0, "md_a": 3545.0, "plan_days": 51.0, "act_days": 68.7, "spud": "2024-10-15 03:00", "release": "2024-12-22 18:30", "npt_hrs": 252.8, "npt_days": 10.53, "diff": 68.6, "lat": 33.129336, "lon": 44.775817}, {"no": "EBS-99", "name": "EBSK-6-3H", "contractor": "LR-7005", "formation": "Khasib", "tvd_p": 2403.0, "tvd_a": 2401.3, "md_p": 3856.0, "md_a": 3860.0, "plan_days": 54.0, "act_days": 48.3, "spud": "2024-10-23 14:00", "release": "2024-12-10 22:00", "npt_hrs": 8.0, "npt_days": 0.33, "diff": 48.3, "lat": 33.319794, "lon": 44.592241}, {"no": "EBS-100", "name": "EBSS-1H", "contractor": "LR-7021", "formation": "Sa'adi", "tvd_p": 2174.0, "tvd_a": 2170.1, "md_p": 3705.0, "md_a": 3704.0, "plan_days": 52.0, "act_days": 50.3, "spud": "2024-11-11 10:00", "release": "2024-12-31 17:00", "npt_hrs": 48.2, "npt_days": 2.01, "diff": 50.3, "lat": 33.322369, "lon": 44.58555}, {"no": "EBS-101", "name": "EBSH3-25-4H", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2222.7, "tvd_a": 2223.2, "md_p": 5014.0, "md_a": 5018.0, "plan_days": 63.0, "act_days": 59.3, "spud": "2024-11-19 16:00", "release": "2025-01-17 18:00", "npt_hrs": 122.2, "npt_days": 5.09, "diff": 59.1, "lat": 33.161239, "lon": 44.785392}, {"no": "EBS-102", "name": "EBSH3-13-4H", "contractor": "LR-7005", "formation": "Hartha", "tvd_p": 2123.0, "tvd_a": 2121.2, "md_p": 3762.0, "md_a": 3769.0, "plan_days": 48.5, "act_days": 47.9, "spud": "2024-12-24 16:00", "release": "2025-02-10 13:30", "npt_hrs": 46.2, "npt_days": 1.93, "diff": 47.9, "lat": 33.259953, "lon": 44.6308}, {"no": "EBS-103", "name": "EBSH1-4-9H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2045.0, "tvd_a": 2036.9, "md_p": 3630.0, "md_a": 3628.0, "plan_days": 51.0, "act_days": 44.7, "spud": "2024-12-26 12:30", "release": "2025-02-09 06:00", "npt_hrs": 31.0, "npt_days": 1.29, "diff": 44.7, "lat": 33.111422, "lon": 44.805808}, {"no": "EBS-104", "name": "EBSK-6-2H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2440.0, "tvd_a": 2438.6, "md_p": 3802.0, "md_a": 3802.0, "plan_days": 53.0, "act_days": 47.1, "spud": "2025-01-29 00:00", "release": "2025-03-17 10:00", "npt_hrs": 74.2, "npt_days": 3.09, "diff": 47.4, "lat": 33.338869, "lon": 44.56433}, {"no": "EBS-105", "name": "EBSH1-3-7H", "contractor": "LR-7009", "formation": "Hartha", "tvd_p": 2024.2, "tvd_a": 2024.6, "md_p": 3638.0, "md_a": 3638.0, "plan_days": 52.0, "act_days": 51.2, "spud": "2025-01-29 20:00", "release": "2025-03-22 00:00", "npt_hrs": 176.0, "npt_days": 7.33, "diff": 51.2, "lat": 33.133767, "lon": 44.769531}, {"no": "EBS-106", "name": "EBSK-22-6H", "contractor": "LR-7017", "formation": "Khasib", "tvd_p": 2547.1, "tvd_a": 2557.9, "md_p": 3986.0, "md_a": 4007.0, "plan_days": 69.0, "act_days": 76.2, "spud": "2025-01-30 08:00", "release": "2025-04-17 12:00", "npt_hrs": 496.8, "npt_days": 20.7, "diff": 77.2, "lat": 33.236994, "lon": 44.692958}, {"no": "EBS-107", "name": "EBSK-7-4H", "contractor": "LR-7021", "formation": "Khasib", "tvd_p": 2437.9, "tvd_a": 2434.9, "md_p": 3712.0, "md_a": 3712.0, "plan_days": 52.0, "act_days": 52.1, "spud": "2025-01-31 20:30", "release": "2025-03-24 23:30", "npt_hrs": 39.5, "npt_days": 1.65, "diff": 52.1, "lat": 33.325655, "lon": 44.589539}, {"no": "EBS-108", "name": "EBST-25-6H", "contractor": "IDC-36", "formation": "Tanuma", "tvd_p": 2386.5, "tvd_a": 2381.9, "md_p": 3979.0, "md_a": 3987.0, "plan_days": 54.0, "act_days": 75.8, "spud": "2025-02-08 10:00", "release": "2025-04-25 04:00", "npt_hrs": 230.8, "npt_days": 9.61, "diff": 75.8, "lat": 33.248319, "lon": 44.687481}, {"no": "EBS-109", "name": "EBSK-7-4H", "contractor": "LR-7021", "formation": "Khasib", "tvd_p": 2391.0, "tvd_a": 2388.1, "md_p": 3712.0, "md_a": 3712.0, "plan_days": 52.0, "act_days": 52.1, "spud": "2025-01-31 20:30", "release": "2025-03-24 23:30", "npt_hrs": 53.5, "npt_days": 2.23, "diff": 52.1, "lat": 33.325656, "lon": 44.589539}, {"no": "EBS-110", "name": "EBSK-6-9H", "contractor": "LR-7005", "formation": "Khasib", "tvd_p": 2636.3, "tvd_a": 2667.3, "md_p": 2681.0, "md_a": 2712.0, "plan_days": 69.0, "act_days": 65.9, "spud": "2025-02-24 13:00", "release": "2025-05-01 10:00", "npt_hrs": 5.0, "npt_days": 0.21, "diff": 65.9, "lat": 33.275803, "lon": 44.654156}, {"no": "EBS-111", "name": "EBST-25-7H", "contractor": "LR-7006", "formation": "Tanuma", "tvd_p": 2399.4, "tvd_a": 2396.7, "md_p": 3908.0, "md_a": 3901.0, "plan_days": 53.0, "act_days": 44.0, "spud": "2025-03-28 15:00", "release": "2025-05-11 16:00", "npt_hrs": 1.0, "npt_days": 0.04, "diff": 44.0, "lat": 33.24655, "lon": 44.700914}, {"no": "EBS-112", "name": "EBST-6-6H", "contractor": "LR-7021", "formation": "Tanuma", "tvd_p": 2354.3, "tvd_a": 2356.2, "md_p": 3817.0, "md_a": 3807.0, "plan_days": 53.0, "act_days": 47.1, "spud": "2025-04-05 21:30", "release": "2025-05-23 00:30", "npt_hrs": 105.2, "npt_days": 4.39, "diff": 47.1, "lat": 33.290811, "lon": 44.623881}, {"no": "EBS-113", "name": "EBST-22-3H", "contractor": "LR-7009", "formation": "Tanuma", "tvd_p": 2342.0, "tvd_a": 2355.7, "md_p": 4245.0, "md_a": 3930.0, "plan_days": 57.0, "act_days": 49.8, "spud": "2025-04-08 13:00", "release": "2025-05-28 07:00", "npt_hrs": 29.2, "npt_days": 1.22, "diff": 49.8, "lat": 33.259889, "lon": 44.63048}, {"no": "EBS-114", "name": "EBST-23-6H", "contractor": "LR-7017", "formation": "Tanuma", "tvd_p": 2400.8, "tvd_a": 2371.8, "md_p": 4137.0, "md_a": 3919.0, "plan_days": 56.0, "act_days": 45.0, "spud": "2025-04-24 18:00", "release": "2025-06-08 19:00", "npt_hrs": 0.0, "npt_days": 0.0, "diff": 45.0, "lat": 33.236353, "lon": 44.692703}, {"no": "EBS-115", "name": "EBSH1-3-8H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2021.0, "tvd_a": 2016.5, "md_p": 3872.0, "md_a": 3873.0, "plan_days": 60.0, "act_days": 48.2, "spud": "2025-04-26 15:00", "release": "2025-06-13 20:00", "npt_hrs": 3.2, "npt_days": 0.14, "diff": 48.2, "lat": 33.111331, "lon": 44.806192}, {"no": "EBS-116", "name": "EBST-25-4H", "contractor": "IDC-36", "formation": "Tanuma", "tvd_p": 2375.7, "tvd_a": 2379.7, "md_p": 3942.0, "md_a": 3925.0, "plan_days": 54.0, "act_days": 71.4, "spud": "2025-05-08 20:30", "release": "2025-07-19 06:00", "npt_hrs": 173.2, "npt_days": 7.22, "diff": 71.4, "lat": 33.259639, "lon": 44.643108}, {"no": "EBS-117", "name": "EBSZ-15", "contractor": "LR-7005", "formation": "Zubair", "tvd_p": 3887.0, "tvd_a": 3864.6, "md_p": 3928.0, "md_a": 3906.0, "plan_days": 68.0, "act_days": 72.4, "spud": "2025-05-16 13:00", "release": "2025-07-27 22:00", "npt_hrs": 481.0, "npt_days": 20.04, "diff": 72.4, "lat": 33.182953, "lon": 44.737206}, {"no": "EBS-118", "name": "EBST-26-6H", "contractor": "LR-7006", "formation": "Tanuma", "tvd_p": 2381.3, "tvd_a": 2379.0, "md_p": 3900.0, "md_a": 3908.0, "plan_days": 53.0, "act_days": 44.1, "spud": "2025-05-20 12:30", "release": "2025-07-03 14:00", "npt_hrs": 29.2, "npt_days": 1.22, "diff": 44.1, "lat": 33.247269, "lon": 44.701642}, {"no": "EBS-119", "name": "EBSK-5-6H", "contractor": "LR-7021", "formation": "Khasib", "tvd_p": 2460.3, "tvd_a": 2467.2, "md_p": 3971.0, "md_a": 3973.0, "plan_days": 54.0, "act_days": 46.7, "spud": "2025-06-04 17:00", "release": "2025-07-21 09:00", "npt_hrs": 42.2, "npt_days": 1.76, "diff": 46.7, "lat": 33.290989, "lon": 44.624144}, {"no": "EBS-120", "name": "EBSZ-14", "contractor": "LR-7009", "formation": "Zubair", "tvd_p": 3872.0, "tvd_a": 3864.1, "md_p": 3913.0, "md_a": 3905.0, "plan_days": 68.0, "act_days": 69.0, "spud": "2025-06-16 22:30", "release": "2025-08-24 22:00", "npt_hrs": 92.0, "npt_days": 3.83, "diff": 69.0, "lat": 33.20075, "lon": 44.717689}, {"no": "EBS-121", "name": "EBSK-4-6H", "contractor": "LR-7017", "formation": "Khasib", "tvd_p": 2445.0, "tvd_a": 2439.8, "md_p": 3988.0, "md_a": 3989.0, "plan_days": 54.0, "act_days": 47.6, "spud": "2025-06-19 13:00", "release": "2025-08-06 03:00", "npt_hrs": 2.5, "npt_days": 0.1, "diff": 47.6, "lat": 33.286678, "lon": 44.624111}, {"no": "EBS-122", "name": "EBSH1-8-8H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2050.0, "tvd_a": 2049.9, "md_p": 3808.0, "md_a": 3804.0, "plan_days": 54.0, "act_days": 49.5, "spud": "2025-06-26 13:00", "release": "2025-08-15 00:00", "npt_hrs": 52.5, "npt_days": 2.19, "diff": 49.5, "lat": 33.127028, "lon": 44.825253}, {"no": "EBS-123", "name": "EBST-6-8H", "contractor": "LR-7006", "formation": "Tanuma", "tvd_p": 2365.2, "tvd_a": 2376.2, "md_p": 3859.0, "md_a": 3857.0, "plan_days": 53.0, "act_days": 42.1, "spud": "2025-07-15 13:00", "release": "2025-08-26 15:00", "npt_hrs": 42.2, "npt_days": 1.76, "diff": 42.1, "lat": 33.275711, "lon": 44.654947}, {"no": "EBS-124", "name": "EBSK-3-8H", "contractor": "LR-7021", "formation": "Khasib", "tvd_p": 2507.2, "tvd_a": 2509.9, "md_p": 3990.0, "md_a": 3998.0, "plan_days": 57.0, "act_days": 48.6, "spud": "2025-08-03 15:00", "release": "2025-09-21 15:00", "npt_hrs": 26.0, "npt_days": 1.08, "diff": 49.0, "lat": 33.276883, "lon": 44.628222}, {"no": "EBS-125", "name": "EBST-9-4H", "contractor": "IDC-36", "formation": "Tanuma", "tvd_p": 2349.1, "tvd_a": 2348.1, "md_p": 3800.0, "md_a": 3799.0, "plan_days": 53.0, "act_days": 58.6, "spud": "2025-08-04 19:00", "release": "2025-10-02 10:00", "npt_hrs": 180.0, "npt_days": 7.5, "diff": 58.6, "lat": 33.328895, "lon": 44.594644}, {"no": "EBS-126", "name": "EBSZ-16", "contractor": "LR-7005", "formation": "Zubair", "tvd_p": 3893.6, "tvd_a": 3899.6, "md_p": 3933.0, "md_a": 3936.0, "plan_days": 70.0, "act_days": 53.2, "spud": "2025-08-08 14:00", "release": "2025-09-30 18:00", "npt_hrs": 21.2, "npt_days": 0.89, "diff": 53.2, "lat": 33.215589, "lon": 44.695606}, {"no": "EBS-127", "name": "EB-E", "contractor": "LR-7017", "formation": "Hartha, Khasib, Zubair", "tvd_p": 3890.0, "tvd_a": 3860.0, "md_p": 3890.0, "md_a": 3860.0, "plan_days": 68.0, "act_days": 53.1, "spud": "2025-08-14 19:00", "release": "2025-10-06 21:00", "npt_hrs": 11.0, "npt_days": 0.46, "diff": 53.1, "lat": 33.238408, "lon": 44.631497}, {"no": "EBS-128", "name": "EBSH1-2-8H", "contractor": "LR-7001", "formation": "Hartha", "tvd_p": 2071.9, "tvd_a": 2068.2, "md_p": 3530.0, "md_a": 3527.0, "plan_days": 51.0, "act_days": 34.0, "spud": "2025-08-24 18:00", "release": "2025-09-27 18:00", "npt_hrs": 30.2, "npt_days": 1.26, "diff": 34.0, "lat": 33.107997, "lon": 44.785022}, {"no": "EBS-129", "name": "EBSK-9-2H", "contractor": "LR-7009", "formation": "Khasib", "tvd_p": 2443.8, "tvd_a": null, "md_p": 4002.0, "md_a": null, "plan_days": 55.0, "act_days": null, "spud": null, "release": null, "npt_hrs": null, "npt_days": 0.0, "diff": 0.0, "lat": 33.340605, "lon": 44.582769}, {"no": "EBS-130", "name": "EBSK-6-1H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2416.2, "tvd_a": 2416.5, "md_p": 3813.0, "md_a": 3813.0, "plan_days": 57.0, "act_days": 45.9, "spud": "2025-09-05 02:30", "release": "2025-10-21 02:00", "npt_hrs": 52.5, "npt_days": 2.19, "diff": 46.0, "lat": 33.344639, "lon": 44.550839}, {"no": "EBS-132", "name": "EBST-5-6H", "contractor": "LR-7021", "formation": "Tanuma", "tvd_p": 2356.3, "tvd_a": 2358.0, "md_p": 3921.0, "md_a": 3907.0, "plan_days": 53.0, "act_days": 41.6, "spud": "2025-10-07 13:00", "release": "2025-11-18 03:00", "npt_hrs": 9.5, "npt_days": 0.4, "diff": 41.6, "lat": 33.286594, "lon": 44.623786}, {"no": "EBS-133", "name": "EBSH3B1-16-6H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2139.5, "tvd_a": 2139.2, "md_p": 3656.0, "md_a": 3651.0, "plan_days": 54.0, "act_days": 48.2, "spud": "2025-10-12 16:00", "release": "2025-11-29 20:00", "npt_hrs": 101.5, "npt_days": 4.23, "diff": 48.2, "lat": 33.248361, "lon": 44.686925}, {"no": "EBS-134", "name": "EBST-25-5H", "contractor": "LR-7005", "formation": "Tanuma", "tvd_p": 2387.1, "tvd_a": 2394.9, "md_p": 3973.0, "md_a": 3955.0, "plan_days": 53.0, "act_days": 47.5, "spud": "2025-10-12 18:00", "release": "2025-11-29 06:00", "npt_hrs": 60.0, "npt_days": 2.5, "diff": 47.5, "lat": 33.256275, "lon": 44.674258}, {"no": "EBS-135", "name": "EBST-24-7H", "contractor": "LR-7017", "formation": "Tanuma", "tvd_p": 2410.6, "tvd_a": 2408.9, "md_p": 3896.0, "md_a": 3903.0, "plan_days": 53.0, "act_days": 45.1, "spud": "2025-10-14 16:00", "release": "2025-11-28 18:00", "npt_hrs": 30.0, "npt_days": 1.25, "diff": 45.1, "lat": 33.246608, "lon": 44.678486}, {"no": "EBS-136", "name": "EBMK-8-1H", "contractor": "LR-7006", "formation": "Khasib", "tvd_p": 2394.1, "tvd_a": 2388.2, "md_p": 6325.0, "md_a": 6320.0, "plan_days": 90.0, "act_days": 78.0, "spud": "2025-10-31 02:00", "release": "2026-01-17 02:00", "npt_hrs": 32.5, "npt_days": 1.35, "diff": 78.0, "lat": 33.360269, "lon": 44.560633}, {"no": "EBS-137", "name": "EBSK-6-6H", "contractor": "LR-7009", "formation": "Khasib", "tvd_p": 2467.7, "tvd_a": 2467.8, "md_p": 3914.0, "md_a": 3915.0, "plan_days": 54.0, "act_days": 51.5, "spud": "2025-11-01 13:00", "release": "2025-12-23 00:00", "npt_hrs": 40.2, "npt_days": 1.68, "diff": 51.5, "lat": 33.290917, "lon": 44.624531}, {"no": "EBS-138", "name": "EBST-10-2H", "contractor": "LR-7021", "formation": "Tanuma", "tvd_p": 2350.1, "tvd_a": 2344.9, "md_p": 4917.0, "md_a": 4919.0, "plan_days": 80.0, "act_days": 67.9, "spud": "2025-12-04 20:00", "release": "2026-02-10 18:00", "npt_hrs": 332.5, "npt_days": 13.85, "diff": 67.9, "lat": 33.340825, "lon": 44.583292}, {"no": "EBS-139", "name": "EB-F", "contractor": "LR-7024", "formation": "Hartha, Khasib, Zubair", "tvd_p": 3950.0, "tvd_a": 3834.9, "md_p": 4185.0, "md_a": 4052.0, "plan_days": 90.0, "act_days": 77.8, "spud": "2025-12-06 18:00", "release": "2026-02-22 13:00", "npt_hrs": 112.0, "npt_days": 4.67, "diff": 77.8, "lat": 33.183869, "lon": 44.649042}, {"no": "EBS-140", "name": "EBSH3B1-7-3H", "contractor": "LR-7017", "formation": "Hartha", "tvd_p": 2101.8, "tvd_a": 2100.8, "md_p": 3595.0, "md_a": 3592.0, "plan_days": 51.0, "act_days": 43.8, "spud": "2025-12-08 15:00", "release": "2026-01-21 09:00", "npt_hrs": 28.8, "npt_days": 1.2, "diff": 43.8, "lat": 33.325303, "lon": 44.588831}, {"no": "EBS-141", "name": "EBSH3B1-6-4H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2111.1, "tvd_a": 2113.4, "md_p": 3594.0, "md_a": 3595.0, "plan_days": 51.0, "act_days": 54.7, "spud": "2025-12-09 21:00", "release": "2026-02-02 13:00", "npt_hrs": 166.8, "npt_days": 6.95, "diff": 54.7, "lat": 33.322672, "lon": 44.585383}, {"no": "EBS-142", "name": "EBST-24-5H", "contractor": "LR-7005", "formation": "Tanuma", "tvd_p": 2404.1, "tvd_a": 2402.1, "md_p": 4269.0, "md_a": 4252.0, "plan_days": 57.0, "act_days": 45.1, "spud": "2025-12-11 21:00", "release": "2026-01-25 18:00", "npt_hrs": 8.0, "npt_days": 0.33, "diff": 44.9, "lat": 33.255431, "lon": 44.674564}, {"no": "EBS-143", "name": "EBSK-32-3H", "contractor": 7001, "formation": "Khasib", "tvd_p": 2698.0, "tvd_a": 2695.0, "md_p": 2698.0, "md_a": 2695.0, "plan_days": 79.0, "act_days": 59.5, "spud": "2025-12-15 13:00", "release": "2026-02-12 06:00", "npt_hrs": 56.0, "npt_days": 2.33, "diff": 58.7, "lat": 33.084433, "lon": 44.880789}, {"no": "EBS-144", "name": "EBSK-12-5H", "contractor": "LR-7022", "formation": "Khasib", "tvd_p": 2712.0, "tvd_a": 2709.0, "md_p": 2712.0, "md_a": 2709.0, "plan_days": 80.0, "act_days": 70.8, "spud": "2026-01-01 00:00", "release": "2026-03-12 18:00", "npt_hrs": 92.0, "npt_days": 3.83, "diff": 70.8, "lat": 33.320628, "lon": 44.64035}, {"no": "EBS-145", "name": "EBSK-23-4H", "contractor": "LR-7009", "formation": "Khasib", "tvd_p": 2507.0, "tvd_a": 2502.3, "md_p": 4302.0, "md_a": 4303.0, "plan_days": 57.0, "act_days": 73.2, "spud": "2026-01-03 20:00", "release": "2026-03-18 06:00", "npt_hrs": 519.8, "npt_days": 21.66, "diff": 73.4, "lat": 33.278325, "lon": 44.610067}, {"no": "EBS-146", "name": "EBSH3-4-2HDL", "contractor": "LR-7006", "formation": "Hartha", "tvd_p": 2074.0, "tvd_a": 2072.9, "md_p": 3625.0, "md_a": 3614.0, "plan_days": 105.0, "act_days": 66.4, "spud": "2026-01-28 14:00", "release": "2026-04-05 20:00", "npt_hrs": 55.2, "npt_days": 2.3, "diff": 67.2, "lat": 33.324428, "lon": 44.564292}, {"no": "EBS-147", "name": "EBST-26-4H", "contractor": "LR-7005", "formation": "Tanuma", "tvd_p": 2402.1, "tvd_a": null, "md_p": 4663.0, "md_a": 4656.0, "plan_days": 60.0, "act_days": 51.9, "spud": "2026-02-05 20:30", "release": "2026-03-29 17:00", "npt_hrs": 5.0, "npt_days": 0.21, "diff": 51.9, "lat": 33.257269, "lon": 44.674211}, {"no": "EBS-148", "name": "EBST-7-1H", "contractor": "LR-7017", "formation": "Tanuma", "tvd_p": 2301.8, "tvd_a": 2304.9, "md_p": 3702.0, "md_a": 3703.0, "plan_days": 54.0, "act_days": 42.3, "spud": "2026-02-06 09:30", "release": "2026-03-20 18:00", "npt_hrs": 93.2, "npt_days": 3.89, "diff": 42.4, "lat": 33.344586, "lon": 44.551175}, {"no": "EBS-149", "name": "EBSH1-9-7H", "contractor": "IDC-36", "formation": "Hartha", "tvd_p": 2101.0, "tvd_a": 2100.4, "md_p": 3898.0, "md_a": 3902.0, "plan_days": 53.0, "act_days": 76.0, "spud": "2026-02-16 01:00", "release": "2026-04-30 00:00", "npt_hrs": 222.5, "npt_days": 9.27, "diff": 73.0, "lat": 33.138417, "lon": 44.830358}, {"no": "EBS-150", "name": "EBSZ-17", "contractor": "LR-7001", "formation": "Zubair", "tvd_p": 3911.8, "tvd_a": 3901.6, "md_p": 4075.0, "md_a": 4062.0, "plan_days": 70.0, "act_days": 89.9, "spud": "2026-02-26 16:15", "release": "2026-05-27 14:00", "npt_hrs": 168.8, "npt_days": 7.03, "diff": 89.9, "lat": 33.202406, "lon": 44.700292}]
+;
+
+const COLORS = {
+  'Khasib': '#e74c3c',
+  'Zubair': '#3498db',
+  'Tanuma': '#f39c12',
+  'Hartha': '#2ecc71',
+  "Sa'adi": '#9b59b6',
+  'Ratawi': '#1abc9c',
+  'Hartha, Khasib, Zubair': '#e67e22'
+};
+function colorFor(f){ return COLORS[f] || '#95a5a6'; }
+function depthClass(w){
+  const d = w.tvd_a || w.tvd_p;
+  if(!d) return null;
+  if(d < 2200) return 'shallow';
+  if(d <= 3200) return 'medium';
+  return 'deep';
+}
+
+const map = L.map('mapEl', { zoomControl:true }).setView([33.24, 44.68], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'&copy; OpenStreetMap contributors', maxZoom:19
+}).addTo(map);
+
+const legend = L.control({position:'bottomright'});
+legend.onAdd = function(){
+  const div = L.DomUtil.create('div','');
+  div.id = 'legend';
+  let rows = '';
+  Object.keys(COLORS).forEach(f=>{
+    rows += `<div class="row"><span class="dot" style="background:${COLORS[f]}"></span>${f}</div>`;
+  });
+  div.innerHTML = `<b>Formation <span class="toggle">▾</span></b><div class="rows">${rows}</div>`;
+  L.DomEvent.disableClickPropagation(div);
+  const label = div.querySelector('b');
+  const toggle = div.querySelector('.toggle');
+  label.addEventListener('click', ()=>{
+    div.classList.toggle('collapsed');
+    toggle.textContent = div.classList.contains('collapsed') ? '▸' : '▾';
+  });
+  if(window.innerWidth < 640){
+    div.classList.add('collapsed');
+    toggle.textContent = '▸';
+  }
+  return div;
+};
+legend.addTo(map);
+
+function fmtNum(v, unit){
+  if(v===null || v===undefined) return '—';
+  return v + (unit? ' '+unit : '');
+}
+
+function popupHtml(w){
+  const color = colorFor(w.formation);
+  return `
+  <div class="popup-card">
+    <h3>${w.name}</h3>
+    <div class="sub">Well No.: ${w.no}</div>
+    <span class="badge" style="background:${color}">${w.formation || 'N/A'}</span>
+    <div class="popup-grid">
+      <div class="lbl">Drilled By</div><div class="val">${w.contractor || '—'}</div>
+      <div class="lbl">Spud Date</div><div class="val">${w.spud || '—'}</div>
+      <div class="lbl">Release Date</div><div class="val">${w.release || '—'}</div>
+      <div class="lbl">Actual Days</div><div class="val">${fmtNum(w.act_days,'days')}</div>
+      <div class="lbl">Planned Days</div><div class="val">${fmtNum(w.plan_days,'days')}</div>
+      <div class="lbl">TVD Actual</div><div class="val">${fmtNum(w.tvd_a,'m')}</div>
+      <div class="lbl">TVD Planned</div><div class="val">${fmtNum(w.tvd_p,'m')}</div>
+      <div class="lbl">MD Actual</div><div class="val">${fmtNum(w.md_a,'m')}</div>
+      <div class="lbl">MD Planned</div><div class="val">${fmtNum(w.md_p,'m')}</div>
+      <div class="lbl">NPT (Hrs)</div><div class="val">${fmtNum(w.npt_hrs,'hrs')}</div>
+      <div class="lbl">NPT (Days)</div><div class="val">${fmtNum(w.npt_days,'days')}</div>
+      <div class="lbl">Coordinates</div><div class="val">${w.lat}, ${w.lon}</div>
+    </div>
+  </div>`;
+}
+
+const markers = {};
+WELLS.forEach(w=>{
+  const m = L.circleMarker([w.lat, w.lon], {
+    radius:7, fillColor:colorFor(w.formation), color:'#fff', weight:1.5, fillOpacity:0.9
+  });
+  m.bindPopup(popupHtml(w), {maxWidth:300});
+  m.addTo(map);
+  markers[w.no] = m;
+});
+
+const formations = [...new Set(WELLS.map(w=>w.formation).filter(Boolean))].sort();
+const contractors = [...new Set(WELLS.map(w=>w.contractor).filter(Boolean))].sort();
+
+const fFormation = document.getElementById('fFormation');
+const fContractor = document.getElementById('fContractor');
+const fDateFrom = document.getElementById('fDateFrom');
+const fDateTo = document.getElementById('fDateTo');
+const fDepth = document.getElementById('fDepth');
+const fSearch = document.getElementById('fSearch');
+
+formations.forEach(f=>{ const o=document.createElement('option'); o.value=f; o.textContent=f; fFormation.appendChild(o); });
+contractors.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; fContractor.appendChild(o); });
+
+// ---------- TIMELINE SETUP ----------
+const spudDates = WELLS.map(w=>w.spud).filter(Boolean).map(s=>s.slice(0,7)); // YYYY-MM
+const minMonth = spudDates.reduce((a,b)=> a<b?a:b);
+const maxMonth = spudDates.reduce((a,b)=> a>b?a:b);
+
+function monthRange(start, end){
+  const out = [];
+  let [y,m] = start.split('-').map(Number);
+  const [ey,em] = end.split('-').map(Number);
+  while(y < ey || (y===ey && m<=em)){
+    out.push(y + '-' + String(m).padStart(2,'0'));
+    m++; if(m>12){ m=1; y++; }
+  }
+  return out;
+}
+const MONTHS = monthRange(minMonth, maxMonth);
+const monthLabel = (ym)=>{
+  const [y,m] = ym.split('-');
+  const names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return names[parseInt(m,10)-1] + ' ' + y;
+};
+const monthCounts = MONTHS.map(ym => spudDates.filter(d=>d===ym).length);
+
+const tlSlider = document.getElementById('tlSlider');
+const tlDateLabel = document.getElementById('tlDateLabel');
+const tlCount = document.getElementById('tlCount');
+const tlHistogram = document.getElementById('tlHistogram');
+const tlPlayBtn = document.getElementById('tlPlayBtn');
+const tlReset = document.getElementById('tlReset');
+
+tlSlider.max = MONTHS.length - 1;
+tlSlider.value = MONTHS.length - 1;
+document.getElementById('tlTickStart').textContent = monthLabel(MONTHS[0]);
+document.getElementById('tlTickEnd').textContent = monthLabel(MONTHS[MONTHS.length-1]);
+
+const maxCount = Math.max(...monthCounts, 1);
+monthCounts.forEach(c=>{
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.style.height = Math.max((c/maxCount)*100, 4) + '%';
+  tlHistogram.appendChild(bar);
+});
+const histBars = [...tlHistogram.children];
+
+let playTimer = null;
+function renderTimeline(){
+  const idx = parseInt(tlSlider.value, 10);
+  const cutoff = MONTHS[idx];
+  tlDateLabel.textContent = monthLabel(cutoff);
+  histBars.forEach((bar, i)=> bar.classList.toggle('active', i<=idx));
+  applyFilters();
+}
+tlSlider.addEventListener('input', renderTimeline);
+tlReset.addEventListener('click', ()=>{ tlSlider.value = MONTHS.length-1; renderTimeline(); stopPlay(); });
+
+function stopPlay(){
+  clearInterval(playTimer); playTimer = null; tlPlayBtn.textContent = '▶';
+}
+tlPlayBtn.addEventListener('click', ()=>{
+  if(playTimer){ stopPlay(); return; }
+  if(parseInt(tlSlider.value,10) >= MONTHS.length-1) tlSlider.value = 0;
+  tlPlayBtn.textContent = '❚❚';
+  playTimer = setInterval(()=>{
+    let v = parseInt(tlSlider.value,10) + 1;
+    if(v > MONTHS.length-1){ stopPlay(); return; }
+    tlSlider.value = v;
+    renderTimeline();
+  }, 250);
+});
+
+function avg(arr){ return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null; }
+
+function updateKPIs(shownWells){
+  const n = shownWells.length;
+  document.getElementById('kpiCount').textContent = n;
+  document.getElementById('kpiCountSub').textContent = 'of ' + WELLS.length + ' total';
+
+  const actDays = shownWells.map(w=>w.act_days).filter(v=>v!=null);
+  const planDays = shownWells.map(w=>w.plan_days).filter(v=>v!=null);
+  const avgAct = avg(actDays);
+  const avgPlan = avg(planDays);
+  document.getElementById('kpiAvgDays').textContent = avgAct!=null ? avgAct.toFixed(1) : '—';
+  document.getElementById('kpiAvgDaysSub').textContent = avgPlan!=null ? ('planned: ' + avgPlan.toFixed(1) + ' d') : 'no data';
+
+  const overrunCard = document.getElementById('kpiOverrunCard');
+  const overrunEl = document.getElementById('kpiOverrun');
+  const overrunBar = document.getElementById('kpiOverrunBar');
+  if(avgAct!=null && avgPlan!=null && avgPlan>0){
+    const pct = ((avgAct - avgPlan) / avgPlan) * 100;
+    overrunEl.textContent = (pct>=0?'+':'') + pct.toFixed(1) + '%';
+    overrunCard.classList.remove('warn','good');
+    overrunCard.classList.add(pct>10 ? 'warn' : (pct<=0 ? 'good' : ''));
+    overrunBar.style.width = Math.min(Math.abs(pct), 100) + '%';
+    overrunBar.style.background = pct>10 ? 'var(--red)' : (pct<=0 ? 'var(--green)' : 'var(--amber)');
+  } else {
+    overrunEl.textContent = '—';
+    overrunBar.style.width = '0%';
+  }
+
+  const npts = shownWells.map(w=>w.npt_hrs).filter(v=>v!=null);
+  const avgNpt = avg(npts);
+  document.getElementById('kpiNpt').textContent = avgNpt!=null ? avgNpt.toFixed(0) : '—';
+  document.getElementById('kpiNptSub').textContent = npts.length ? (npts.length + ' wells w/ data') : 'no data';
+
+  const depths = shownWells.map(w=>w.tvd_a || w.tvd_p).filter(v=>v!=null);
+  const avgDepth = avg(depths);
+  document.getElementById('kpiDepth').textContent = avgDepth!=null ? avgDepth.toFixed(0) : '—';
+
+  const mds = shownWells.map(w=>w.md_a || w.md_p).filter(v=>v!=null);
+  if(mds.length){
+    const deepest = shownWells.reduce((best,w)=>{
+      const d = w.md_a || w.md_p;
+      return (d!=null && (!best || d > (best.md_a||best.md_p))) ? w : best;
+    }, null);
+    document.getElementById('kpiMaxDepth').textContent = (deepest.md_a||deepest.md_p).toFixed(0) + ' m';
+    document.getElementById('kpiMaxDepthSub').textContent = deepest.name;
+  } else {
+    document.getElementById('kpiMaxDepth').textContent = '—';
+    document.getElementById('kpiMaxDepthSub').textContent = '—';
+  }
+
+  const contractorCounts = {};
+  shownWells.forEach(w=>{ if(w.contractor) contractorCounts[w.contractor] = (contractorCounts[w.contractor]||0)+1; });
+  const topEntry = Object.entries(contractorCounts).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('kpiTopContractor').textContent = topEntry ? topEntry[0] : '—';
+  document.getElementById('kpiTopContractorSub').textContent = topEntry ? (topEntry[1] + ' wells') : 'no data';
+}
+
+function applyFilters(){
+  const vF = fFormation.value, vC = fContractor.value, vD = fDepth.value;
+  const vFrom = fDateFrom.value; // YYYY-MM-DD or ''
+  const vTo = fDateTo.value;
+  const q = fSearch.value.trim().toLowerCase();
+  const tlIdx = parseInt(tlSlider.value, 10);
+  const tlCutoff = MONTHS[tlIdx]; // YYYY-MM, inclusive
+  let visible = 0;
+  const shownCoords = [];
+  const shownWells = [];
+  let tlCumulative = 0;
+
+  WELLS.forEach(w=>{
+    const wDateStr = w.spud ? w.spud.slice(0,10) : null; // YYYY-MM-DD
+    const wMonth = w.spud ? w.spud.slice(0,7) : null;
+
+    if(wMonth && wMonth <= tlCutoff) tlCumulative++;
+
+    let show = true;
+    if(vF!=='all' && w.formation!==vF) show=false;
+    if(vC!=='all' && w.contractor!==vC) show=false;
+    if(vD!=='all' && depthClass(w)!==vD) show=false;
+    if(vFrom && (!wDateStr || wDateStr < vFrom)) show=false;
+    if(vTo && (!wDateStr || wDateStr > vTo)) show=false;
+    if(!wMonth || wMonth > tlCutoff) show=false;
+    if(q && !((w.name||'').toLowerCase().includes(q) || (w.no||'').toLowerCase().includes(q))) show=false;
+
+    const m = markers[w.no];
+    if(show){
+      if(!map.hasLayer(m)) m.addTo(map);
+      visible++;
+      shownCoords.push([w.lat, w.lon]);
+      shownWells.push(w);
+    } else {
+      if(map.hasLayer(m)) map.removeLayer(m);
+    }
+  });
+
+  document.getElementById('countBadge').textContent = visible + ' of ' + WELLS.length + ' wells shown';
+  tlCount.textContent = tlCumulative;
+  updateKPIs(shownWells);
+
+  if(shownCoords.length){
+    const b = L.latLngBounds(shownCoords);
+    map.fitBounds(b, {padding:[50,50], maxZoom:15});
+  }
+}
+
+[fFormation, fContractor, fDepth].forEach(el=> el.addEventListener('change', applyFilters));
+[fDateFrom, fDateTo].forEach(el=> el.addEventListener('change', applyFilters));
+fSearch.addEventListener('input', applyFilters);
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  fFormation.value='all'; fContractor.value='all'; fDepth.value='all'; fSearch.value='';
+  fDateFrom.value=''; fDateTo.value='';
+  tlSlider.value = MONTHS.length-1;
+  stopPlay();
+  renderTimeline();
+});
+
+// ---------- CONTRACTOR PERFORMANCE CHARTS ----------
+Chart.defaults.color = '#8ba396';
+Chart.defaults.font.family = "'IBM Plex Sans', sans-serif";
+Chart.defaults.font.size = 11;
+
+function buildContractorStats(){
+  const groups = {};
+  WELLS.forEach(w=>{
+    if(!w.contractor) return;
+    if(!groups[w.contractor]) groups[w.contractor] = { act:[], plan:[], npt:[] };
+    if(w.act_days!=null) groups[w.contractor].act.push(w.act_days);
+    if(w.plan_days!=null) groups[w.contractor].plan.push(w.plan_days);
+    if(w.npt_hrs!=null) groups[w.contractor].npt.push(w.npt_hrs);
+  });
+  const rows = Object.keys(groups).map(c=>({
+    contractor:c,
+    avgAct: avg(groups[c].act),
+    avgPlan: avg(groups[c].plan),
+    avgNpt: avg(groups[c].npt),
+    n: groups[c].act.length
+  }));
+  return rows;
+}
+
+const contractorStats = buildContractorStats();
+const byActDesc = [...contractorStats].sort((a,b)=> (b.avgAct||0)-(a.avgAct||0));
+const byNptDesc = [...contractorStats].sort((a,b)=> (b.avgNpt||0)-(a.avgNpt||0));
+
+new Chart(document.getElementById('chartDays'), {
+  type:'bar',
+  data:{
+    labels: byActDesc.map(r=>r.contractor),
+    datasets:[
+      { label:'Actual Days', data: byActDesc.map(r=>r.avgAct!=null? +r.avgAct.toFixed(1):0), backgroundColor:'#c9822a', borderRadius:3 },
+      { label:'Planned Days', data: byActDesc.map(r=>r.avgPlan!=null? +r.avgPlan.toFixed(1):0), backgroundColor:'#35a693', borderRadius:3 }
+    ]
+  },
+  options:{
+    indexAxis:'y',
+    responsive:true,
+    plugins:{ legend:{ position:'top', labels:{ boxWidth:12, padding:14 } } },
+    scales:{
+      x:{ grid:{ color:'#213a30' }, title:{ display:true, text:'Days' } },
+      y:{ grid:{ display:false }, ticks:{ font:{ family:"'IBM Plex Mono', monospace", size:10.5 } } }
+    }
+  }
+});
+
+new Chart(document.getElementById('chartNpt'), {
+  type:'bar',
+  data:{
+    labels: byNptDesc.map(r=>r.contractor),
+    datasets:[
+      { label:'Avg NPT (Hrs)', data: byNptDesc.map(r=>r.avgNpt!=null? +r.avgNpt.toFixed(1):0),
+        backgroundColor: byNptDesc.map(r=> (r.avgNpt||0) > 128.4 ? '#e0685e' : '#4cbf8c'),
+        borderRadius:3 }
+    ]
+  },
+  options:{
+    indexAxis:'y',
+    responsive:true,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ color:'#213a30' }, title:{ display:true, text:'Hours' } },
+      y:{ grid:{ display:false }, ticks:{ font:{ family:"'IBM Plex Mono', monospace", size:10.5 } } }
+    }
+  }
+});
+
+renderTimeline();
+setTimeout(()=>map.invalidateSize(), 200);
+</script>
+</body>
+</html>
